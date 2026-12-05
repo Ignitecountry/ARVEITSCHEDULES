@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta name="google-site-verification" content="QquSukxvlbLqSbPH2T1l1jSBDA9IdNnj6vyR2KQFvb0" />
+    <!-- UPGRADED SDK FOR PASSKEYS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0/dist/umd/supabase.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -34,8 +34,22 @@
         .user-badge .logout-btn { background:transparent; border:1px solid #bdd2c7; border-radius:30px; padding:3px 10px; font-size:.7rem; font-weight:500; cursor:pointer; color:#1e4a3b; transition:.15s; }
         .user-badge .logout-btn:hover { background:#d9e8e1; }
         
-        .notif-settings-btn { background:#f4f9f6; border:1px solid #bdd2c7; border-radius:50%; width:32px; height:32px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#1e4a3b; transition:.15s; font-size:.85rem; }
-        .notif-settings-btn:hover { background:#e2ede7; }
+        /* COMPACT NOTIF SETTINGS BUTTON */
+        .notif-settings-btn {
+            background: #f4f9f6;
+            border: 1px solid #bdd2c7;
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: #1e4a3b;
+            transition: .15s;
+            font-size: .85rem;
+        }
+        .notif-settings-btn:hover { background: #e2ede7; }
 
         .notif-bar { background:#fcf9e8; border-left:4px solid #d4a74c; padding:10px 14px; border-radius:14px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; color:#5e4e2e; flex-wrap:wrap; gap:10px; }
         .notif-bar i { margin-right:6px; color:#b3862d; }
@@ -258,7 +272,7 @@
 
 <div class="login-screen" id="loginScreen">
     <div class="login-box">
-        <h2>🌿 Spring Gardens Draper</h2>
+        <h2>🌿 Arveit</h2>
         <div id="loginForm">
             <p>Sign in to view your schedule and team calendar.</p>
             <label for="loginEmail">Email</label>
@@ -266,9 +280,12 @@
             <label for="loginPassword">Password</label>
             <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
             <button class="login-btn" id="loginBtn"><i class="fas fa-sign-in-alt"></i> Sign in</button>
+            
+            <!-- PASSKEY LOGIN BUTTON -->
             <button class="login-btn" id="passkeyLoginBtn" style="margin-top:8px; background:#2a6b55;">
                 <i class="fas fa-fingerprint"></i> Login with Face ID / Touch ID
             </button>
+
             <div class="login-hint"><a href="#" id="forgotBtn" style="color:#1e4a3b;font-weight:600;">Forgot password?</a></div>
         </div>
         <div id="resetForm" style="display:none;">
@@ -286,16 +303,19 @@
 <div class="app-container" id="appContainer" style="display:none;">
     <div class="top-bar">
         <div class="brand">
-            <h1>Spring Gardens Draper Kitchen Schedule</h1>
+            <h1>Arveit Schedule </h1>
             <span>Staff scheduling & Calendar</span>
         </div>
         <div class="user-badge">
             <i class="fas fa-user-circle"></i>
             <span class="user-name" id="userNameDisplay">—</span>
             <span id="userRoleDisplay" style="font-size:.7rem;color:#6b7f78;text-transform:uppercase;letter-spacing:.5px;">—</span>
+            
+            <!-- COMPACT NOTIF SETTINGS BUTTON -->
             <button class="notif-settings-btn" id="notifSettingsBtn" title="Notification Settings">
                 <i class="fas fa-cog"></i>
             </button>
+            
             <button class="logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Logout</button>
         </div>
     </div>
@@ -511,6 +531,7 @@
     </div>
 </div>
 
+<!-- NOTIFICATION SETTINGS POPUP -->
 <div class="notif-settings-popup" id="notifSettingsPopup">
     <h3><i class="fas fa-cog"></i> Notification Settings</h3>
     <p style="font-size:0.8rem; color:#5b746a; margin-bottom:12px;">Choose how you want to receive alerts. You must pick at least one.</p>
@@ -527,10 +548,15 @@
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
+// ====== SUPABASE ======
 const SUPABASE_URL = 'https://tgkwfhlcaqymdryvhyhn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_10p-M7cbSE1GFNg2-WziKg_6_Us-mtU';
+
+// ENABLE PASSKEY EXPERIMENTAL FLAG
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { experimental: { passkey: true } }
+    auth: {
+        experimental: { passkey: true }
+    }
 });
 
 const $ = id => document.getElementById(id);
@@ -541,7 +567,12 @@ const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); retu
 const mondayOf = d => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -((d.getDay()+6)%7));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-const POSITION_GROUP = { 'Server':'foh', 'Host':'foh', 'Chef':'boh', 'Line Cook':'boh' };
+const POSITION_GROUP = {
+    'Server': 'foh',
+    'Host':   'foh',
+    'Chef':   'boh',
+    'Line Cook': 'boh'
+};
 function groupForPosition(pos) {
     const p = String(pos || '').toLowerCase();
     if (p === 'server' || p === 'host') return 'foh';
@@ -596,16 +627,9 @@ function timeoffOccursOn(req, date) {
 async function api(body) {
     try {
         const { data, error } = await sb.functions.invoke('api', { body });
-        if (error) {
-            const text = await error.context?.text?.();
-            showToast('Server error: ' + (text || error.message), 'denied');
-            return null;
-        }
+        if (error || data?.error) { showToast('Server error: ' + (data?.error || error.message), 'denied'); return null; }
         return data;
-    } catch (e) { 
-        showToast('Network error: ' + e.message, 'denied');
-        return null; 
-    }
+    } catch (e) { return null; }
 }
 
 async function broadcastNotify({ email, sms, subject, message }) {
@@ -617,10 +641,12 @@ async function broadcastNotify({ email, sms, subject, message }) {
     }
 }
 
+// ---------- AUTH ----------
 sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') needPw = true;
     setTimeout(() => route(session), 0);
 });
+
 async function route(session) {
     if (!session) {
         currentUser = null;
@@ -628,6 +654,7 @@ async function route(session) {
         $('loginScreen').classList.remove('hidden');
         $('loginForm').style.display = 'block';
         $('resetForm').style.display = 'none';
+        $('passkeyLoginBtn').style.display = 'inline-flex'; // Show on login
         return;
     }
     if (needPw) {
@@ -640,7 +667,9 @@ async function route(session) {
     const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
     if (error || !p) { loginMsg('No staff profile found for this account. Ask your manager.'); await sb.auth.signOut(); return; }
     
+    // Default notification prefs
     const prefs = p.notification_prefs || { email: true, sms: false };
+    
     currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
     loginMsg('');
     $('loginScreen').classList.add('hidden');
@@ -649,19 +678,26 @@ async function route(session) {
     $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
     initApp();
 }
+
 $('loginBtn').addEventListener('click', async () => {
     loginMsg('');
     const { error } = await sb.auth.signInWithPassword({ email: $('loginEmail').value.trim(), password: $('loginPassword').value });
     if (error) loginMsg('Incorrect email or password.');
 });
+
 $('loginPassword').addEventListener('keypress', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+
+// PASSKEY LOGIN HANDLER
 $('passkeyLoginBtn').addEventListener('click', async () => {
     loginMsg('');
     try {
         const { error } = await sb.auth.signInWithPasskey();
         if (error) loginMsg('Face ID login failed: ' + error.message);
-    } catch (err) { loginMsg('Passkey error: ' + err.message); }
+    } catch (err) {
+        loginMsg('Passkey error: ' + err.message);
+    }
 });
+
 $('forgotBtn').addEventListener('click', async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
@@ -669,6 +705,7 @@ $('forgotBtn').addEventListener('click', async e => {
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     loginMsg(error ? error.message : 'If that email has an account, a reset link is on its way.');
 });
+
 $('savePwBtn').addEventListener('click', async () => {
     const a = $('newPw').value, b = $('newPw2').value;
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
@@ -678,8 +715,10 @@ $('savePwBtn').addEventListener('click', async () => {
     needPw = false; history.replaceState(null, '', location.pathname); loginMsg('');
     const { data } = await sb.auth.getSession(); route(data.session);
 });
+
 $('logoutBtn').addEventListener('click', () => sb.auth.signOut());
 
+// ---------- DATA LOADING ----------
 async function loadEmployees() {
     const { data, error } = await sb.from('profiles').select('*').eq('active', true).order('name');
     if (error) { showToast('Could not load employees: ' + error.message, 'denied'); return; }
@@ -733,6 +772,7 @@ async function loadTimeoff() {
     }));
 }
 
+// ---------- ROLE UI ----------
 function applyRoleUI() {
     const m = isManagerOrAssistant();
     $('managerTools').style.display = m ? 'flex' : 'none';
@@ -746,6 +786,7 @@ function applyRoleUI() {
     renderEmployeeRolesPanel();
 }
 
+// ---------- CALENDAR ----------
 function eventOccursOn(event, date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const o = new Date(event.originDate.getFullYear(), event.originDate.getMonth(), event.originDate.getDate());
@@ -825,6 +866,7 @@ function adjustCalendarFontSizes() {
 let calResizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(calResizeTimer); calResizeTimer = setTimeout(adjustCalendarFontSizes, 120); });
 
+// ---------- EVENT EDITOR ----------
 function openEventEditor(dateObj) {
     if (!isManagerOrAssistant()) return showToast('Only managers can add calendar events');
     const d = dateObj || new Date(currentYear, currentMonth, 15);
@@ -861,6 +903,7 @@ async function saveEvent() {
     broadcastNotify({ email: true, sms: false, subject: 'New calendar event', message: `📅 Calendar event "${title}" added${repeat !== 'none' ? ` (repeats ${repeat})` : ''} on ${formatDateShort(parseYmd(dateVal))}` });
 }
 
+// ---------- SCHEDULE ----------
 function getEffectiveShifts(emp, dayIdx) {
     const key = weekKey(weekStartDate);
     if (pendingWeeks.has(key)) {
@@ -889,7 +932,9 @@ function renderGroupTable(tbody, group, groupKey) {
             td.dataset.dayIdx = d;
             const allShifts = getEffectiveShifts(emp, d);
             const origShifts = emp.shifts[d] || [];
-            const visible = allShifts.map((s, idx) => ({ s, idx })).filter(x => groupForPosition(x.s.position) === groupKey);
+            const visible = allShifts
+                .map((s, idx) => ({ s, idx }))
+                .filter(x => groupForPosition(x.s.position) === groupKey);
             const stack = document.createElement('div');
             stack.className = 'shift-stack';
             if (visible.length) {
@@ -928,7 +973,13 @@ function renderGroupTable(tbody, group, groupKey) {
 let dragPayload = null;
 function attachDragHandlers(block) {
     block.addEventListener('dragstart', e => {
-        dragPayload = { empId: block.dataset.empId, dayIdx: +block.dataset.dayIdx, shiftIdx: +block.dataset.shiftIdx, duplicate: e.altKey || e.ctrlKey, fromKey: weekKey(weekStartDate) };
+        dragPayload = {
+            empId: block.dataset.empId,
+            dayIdx: +block.dataset.dayIdx,
+            shiftIdx: +block.dataset.shiftIdx,
+            duplicate: e.altKey || e.ctrlKey,
+            fromKey: weekKey(weekStartDate)
+        };
         block.classList.add('dragging');
         e.dataTransfer.effectAllowed = 'copyMove';
         try { e.dataTransfer.setData('text/plain', 'shift'); } catch(_) {}
@@ -977,7 +1028,9 @@ function ensurePendingWeek() {
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) {
         const shifts = {};
-        employees.forEach(e => { shifts[e.id] = e.shifts.map(day => day.map(s => ({ ...s }))); });
+        employees.forEach(e => {
+            shifts[e.id] = e.shifts.map(day => day.map(s => ({ ...s })));
+        });
         pendingWeeks.set(key, { shifts });
     }
     return pendingWeeks.get(key);
@@ -1053,6 +1106,7 @@ function updateTodayCard() {
     }
 }
 
+// ---------- SHIFT EDITOR ----------
 function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
     if (!isManagerOrAssistant()) return showToast('Only managers can edit shifts');
     editingEmpId = empId; editingDayIdx = dayIdx; editingShiftRowId = shiftIdx; editingGroupKey = groupKey || 'foh';
@@ -1135,7 +1189,12 @@ async function approveAllChanges() {
         const days = pending.shifts[emp.id] || emp.shifts;
         days.forEach((dayArr, i) => {
             (dayArr || []).forEach(s => {
-                if (s) rows.push({ user_id: emp.id, shift_date: ymd(addDays(weekStartDate, i)), start_time: s.start, end_time: s.end, position: s.position, hours: s.hours });
+                if (s) rows.push({
+                    user_id: emp.id,
+                    shift_date: ymd(addDays(weekStartDate, i)),
+                    start_time: s.start, end_time: s.end, position: s.position,
+                    hours: s.hours
+                });
             });
         });
     });
@@ -1165,6 +1224,7 @@ async function copyToNextWeek() {
 }
 async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
+// ---------- TIME OFF ----------
 function openTimeoffPopup() {
     const s = ymd(addDays(today, 7));
     $('timeoffStartInput').value = s; $('timeoffEndInput').value = s; $('timeoffReasonInput').value = '';
@@ -1184,14 +1244,21 @@ async function submitTimeoff() {
     const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
     if (daysNotice < 14) {
         const reason = 'Requested with less than 2 weeks notice — auto-denied. You must find your own coverage.';
-        const { error } = await sb.from('timeoff').insert({ user_id: currentUser.id, start_date: a, end_date: b, reason: $('timeoffReasonInput').value.trim() || null, status: 'denied', denied_reason: reason });
+        const { error } = await sb.from('timeoff').insert({
+            user_id: currentUser.id, start_date: a, end_date: b,
+            reason: $('timeoffReasonInput').value.trim() || null,
+            status: 'denied', denied_reason: reason
+        });
         closeTimeoffPopup();
         if (error) return showToast('Could not save denial: ' + error.message, 'denied');
         showToast("❌ Denied — less than 2 weeks' notice. You must find your own coverage.", 'denied');
         await loadTimeoff(); renderCalendar();
         return;
     }
-    const { data, error } = await sb.from('timeoff').insert({ user_id: currentUser.id, start_date: a, end_date: b, reason: $('timeoffReasonInput').value.trim() || null, status: 'pending' }).select().single();
+    const { data, error } = await sb.from('timeoff').insert({
+        user_id: currentUser.id, start_date: a, end_date: b,
+        reason: $('timeoffReasonInput').value.trim() || null, status: 'pending'
+    }).select().single();
     if (error) return showToast('Could not send request: ' + error.message, 'denied');
     closeTimeoffPopup();
     showToast(`📩 Time-off request sent (${formatDateShort(parseYmd(a))} – ${formatDateShort(parseYmd(b))})`);
@@ -1219,11 +1286,15 @@ window.decideTimeoff = async function (id, status) {
     api({ action: 'sms', userId: req.empId, message: `Your time-off request for ${range} has been ${word}.` });
 };
 
+// ---------- EMPLOYEE ROLES (FOH / BOH) + PHONE ----------
 function renderEmployeeRolesPanel() {
     if (!isManagerOrAssistant()) return;
     const el = $('employeeRolesList');
     if (!el) return;
-    if (!employees.length) { el.innerHTML = '<div class="empty-state"><i class="fas fa-users"></i> No employees loaded</div>'; return; }
+    if (!employees.length) {
+        el.innerHTML = '<div class="empty-state"><i class="fas fa-users"></i> No employees loaded</div>';
+        return;
+    }
     const list = [...employees].sort((a, b) => a.name.localeCompare(b.name));
     el.innerHTML = list.map(emp => {
         const types = emp.types || [];
@@ -1240,18 +1311,33 @@ function renderEmployeeRolesPanel() {
             </div>
         </div>`;
     }).join('');
+
     el.querySelectorAll('.role-row').forEach(row => {
         row.querySelectorAll('input[type="checkbox"]').forEach(cb => {
             cb.addEventListener('change', async () => {
                 const empId = row.dataset.emp;
-                const types = [...row.querySelectorAll('input[type="checkbox"]')].filter(x => x.checked).map(x => x.dataset.type);
-                if (!types.length) { showToast('Employee must have at least one role (FOH or BOH)', 'denied'); cb.checked = true; return; }
-                const { error } = await sb.from('profiles').update({ types, type: types[0] }).eq('id', empId);
-                if (error) { showToast('Could not update roles: ' + error.message, 'denied'); cb.checked = !cb.checked; return; }
-                await loadEmployees(); renderSchedule(); renderEmployeeRolesPanel(); showToast('✅ Roles updated');
+                const types = [...row.querySelectorAll('input[type="checkbox"]')]
+                    .filter(x => x.checked).map(x => x.dataset.type);
+                if (!types.length) {
+                    showToast('Employee must have at least one role (FOH or BOH)', 'denied');
+                    cb.checked = true;
+                    return;
+                }
+                const { error } = await sb.from('profiles')
+                    .update({ types, type: types[0] }).eq('id', empId);
+                if (error) {
+                    showToast('Could not update roles: ' + error.message, 'denied');
+                    cb.checked = !cb.checked;
+                    return;
+                }
+                await loadEmployees();
+                renderSchedule();
+                renderEmployeeRolesPanel();
+                showToast('✅ Roles updated');
             });
         });
     });
+
     el.querySelectorAll('[data-save-phone]').forEach(btn => {
         btn.addEventListener('click', async () => {
             const empId = btn.dataset.savePhone;
@@ -1266,6 +1352,7 @@ function renderEmployeeRolesPanel() {
     });
 }
 
+// ---------- INVITES ----------
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
     const email = $('inviteEmailInput').value.trim(), role = $('inviteRoleSelect').value;
@@ -1278,6 +1365,7 @@ async function sendInvite() {
 function copyInviteLink() { navigator.clipboard?.writeText($('inviteLinkText').innerText).catch(() => {}); showToast('📋 Invite link copied to clipboard'); }
 function copyGeneralLink() { navigator.clipboard?.writeText($('generalInviteLink').innerText).catch(() => {}); showToast('📋 Login link copied'); }
 
+// ---------- BROADCAST (EMAIL + SMS) ----------
 function openBroadcastPopup(prefill) {
     if (!isManagerOrAssistant()) return showToast('Only managers can send messages');
     $('broadcastTitle').innerText = prefill?.title || 'Send message';
@@ -1304,6 +1392,7 @@ async function sendBroadcast() {
     await broadcastNotify({ email, sms, subject, message });
 }
 
+// ---------- NOTIFICATION SETTINGS (INDIVIDUAL) ----------
 function openNotifSettings() {
     if (!currentUser) return;
     const prefs = currentUser.notifPrefs || { email: true, sms: false };
@@ -1320,31 +1409,40 @@ async function saveNotifSettings() {
     const email = $('prefEmailChk').checked;
     const sms = $('prefSmsChk').checked;
     if (!email && !sms) return showToast('You must pick at least one channel (Email or Text)', 'denied');
+    
     const prefs = { email, sms };
     const { error } = await sb.from('profiles').update({ notification_prefs: prefs }).eq('id', currentUser.id);
     if (error) return showToast('Could not save preferences: ' + error.message, 'denied');
+    
     currentUser.notifPrefs = prefs;
     closeNotifSettings();
     showToast('✅ Notification preferences saved');
 }
 
+// ---------- INIT ----------
 async function initApp() {
     $('generalInviteLink').innerText = location.origin + location.pathname;
     await loadEmployees();
     await Promise.all([
-        loadWeekShifts(), loadEvents(), loadTimeoff(),
+        loadWeekShifts(),
+        loadEvents(),
+        loadTimeoff(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
     applyRoleUI(); renderCalendar(); renderSchedule();
 }
 
+// ---------- LISTENERS ----------
 $('manualNotifyBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Email team', email: true, sms: false }));
 $('manualSmsBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Text team', email: false, sms: true }));
 $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
 $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
+
+// NOTIF SETTINGS LISTENERS
 $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('cancelNotifSettingsBtn').addEventListener('click', closeNotifSettings);
 $('saveNotifSettingsBtn').addEventListener('click', saveNotifSettings);
+
 $('prevMonthBtn').addEventListener('click', () => { if (currentMonth === 0) { currentMonth = 11; currentYear--; } else currentMonth--; renderCalendar(); });
 $('nextMonthBtn').addEventListener('click', () => { if (currentMonth === 11) { currentMonth = 0; currentYear++; } else currentMonth++; renderCalendar(); });
 $('prevWeekBtn').addEventListener('click', () => goWeek(-7));
