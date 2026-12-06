@@ -302,6 +302,9 @@
             <button class="notif-settings-btn" id="notifSettingsBtn" title="Notification Settings">
                 <i class="fas fa-cog"></i>
             </button>
+            <button class="notif-settings-btn" id="passkeyRegisterBtn" title="Enable Face ID" style="display:none;">
+                <i class="fas fa-fingerprint"></i>
+            </button>
             <button class="logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Logout</button>
         </div>
     </div>
@@ -564,7 +567,8 @@ function groupForPosition(pos) {
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null;
-let needPw = /type=(invite|recovery)/.test(location.hash);
+let needPw = false; // Will be set by auth state change
+let forcePasswordSet = false; // Blocks app access until password is set
 const now0 = new Date();
 const today = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate());
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
@@ -609,7 +613,15 @@ function timeoffOccursOn(req, date) {
 
 async function api(body) {
     try {
-        const { data, error } = await sb.functions.invoke('send-email', { body });
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) {
+            showToast('You need to log in first', 'denied');
+            return null;
+        }
+        const { data, error } = await sb.functions.invoke('send-email', {
+            body,
+            headers: { Authorization: `Bearer ${session.access_token}` },
+        });
         if (error) {
             const text = await error.context?.text?.();
             showToast('Server error: ' + (text || error.message), 'denied');
@@ -631,38 +643,89 @@ async function broadcastNotify({ email, sms, subject, message }) {
     }
 }
 
-sb.auth.onAuthStateChange((ev, session) => {
-    if (ev === 'PASSWORD_RECOVERY') needPw = true;
-    setTimeout(() => route(session), 0);
-});
-async function route(session) {
+// --- AUTH STATE HANDLER ---
+// This is the core of the forced password flow.
+sb.auth.onAuthStateChange(async (event, session) => {
+    console.log('Auth event:', event, 'Session type:', session?.user?.aud);
+
+    // 1. Handle recovery/invite links (these force a password set)
+    if (event === 'PASSWORD_RECOVERY') {
+        needPw = true;
+        forcePasswordSet = true;
+        $('loginScreen').classList.remove('hidden');
+        $('loginForm').style.display = 'none';
+        $('resetForm').style.display = 'block';
+        $('setPwMsg').innerText = '';
+        return;
+    }
+
+    // Check URL hash for invite type on SIGNED_IN
+    if (event === 'SIGNED_IN' && session) {
+        const hashParams = new URLSearchParams(window.location.hash.substring(1));
+        const type = hashParams.get('type');
+        if (type === 'invite') {
+            needPw = true;
+            forcePasswordSet = true;
+            $('loginScreen').classList.remove('hidden');
+            $('loginForm').style.display = 'none';
+            $('resetForm').style.display = 'block';
+            $('setPwMsg').innerText = '';
+            // Clear the hash so it doesn't retrigger
+            history.replaceState(null, '', location.pathname);
+            return;
+        }
+    }
+
+    // 2. If a user is logged in and doesn't need a password, proceed to app
+    if (session && !forcePasswordSet) {
+        if (currentUser && currentUser.id === session.user.id) return;
+        const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+        if (error || !p) { loginMsg('No staff profile found for this account. Ask your manager.'); await sb.auth.signOut(); return; }
+        
+        const prefs = p.notification_prefs || { email: true, sms: false };
+        currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
+        loginMsg('');
+        $('loginScreen').classList.add('hidden');
+        $('appContainer').style.display = 'block';
+        $('userNameDisplay').innerText = p.name;
+        $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
+        
+        // Show passkey register button if they haven't registered yet
+        $('passkeyRegisterBtn').style.display = 'inline-flex';
+        
+        initApp();
+        return;
+    }
+
+    // 3. No session: show login
     if (!session) {
         currentUser = null;
+        forcePasswordSet = false;
         $('appContainer').style.display = 'none';
         $('loginScreen').classList.remove('hidden');
         $('loginForm').style.display = 'block';
         $('resetForm').style.display = 'none';
-        return;
     }
-    if (needPw) {
-        $('loginScreen').classList.remove('hidden');
-        $('loginForm').style.display = 'none';
-        $('resetForm').style.display = 'block';
-        return;
+});
+
+// Handle the initial session (e.g. page load with existing session)
+sb.auth.getSession().then(({ data: { session } }) => {
+    if (session) {
+        // Check if it's an invite/recovery link
+        const hashParams = new URLSearchParams(window.location.hash.substring(1));
+        const type = hashParams.get('type');
+        if (type === 'invite' || type === 'recovery') {
+            forcePasswordSet = true;
+            $('loginScreen').classList.remove('hidden');
+            $('loginForm').style.display = 'none';
+            $('resetForm').style.display = 'block';
+        } else {
+            // Normal session, let onAuthStateChange handle it
+            sb.auth.onAuthStateChange(() => {}); // Trigger a no-op to kick the handler
+        }
     }
-    if (currentUser && currentUser.id === session.user.id) return;
-    const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
-    if (error || !p) { loginMsg('No staff profile found for this account. Ask your manager.'); await sb.auth.signOut(); return; }
-    
-    const prefs = p.notification_prefs || { email: true, sms: false };
-    currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
-    loginMsg('');
-    $('loginScreen').classList.add('hidden');
-    $('appContainer').style.display = 'block';
-    $('userNameDisplay').innerText = p.name;
-    $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
-    initApp();
-}
+});
+
 $('loginBtn').addEventListener('click', async () => {
     loginMsg('');
     const { error } = await sb.auth.signInWithPassword({ email: $('loginEmail').value.trim(), password: $('loginPassword').value });
@@ -683,15 +746,49 @@ $('forgotBtn').addEventListener('click', async e => {
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     loginMsg(error ? error.message : 'If that email has an account, a reset link is on its way.');
 });
+
+// Save password handler (used for both reset and invite)
 $('savePwBtn').addEventListener('click', async () => {
     const a = $('newPw').value, b = $('newPw2').value;
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
     if (a !== b) return loginMsg('Passwords do not match.');
+    
     const { error } = await sb.auth.updateUser({ password: a });
     if (error) return loginMsg(error.message);
-    needPw = false; history.replaceState(null, '', location.pathname); loginMsg('');
-    const { data } = await sb.auth.getSession(); route(data.session);
+    
+    // Password set successfully. Now force a session refresh and route to app.
+    forcePasswordSet = false;
+    needPw = false;
+    history.replaceState(null, '', location.pathname);
+    
+    // Get the fresh session and proceed
+    const { data } = await sb.auth.getSession();
+    if (data.session) {
+        const { data: p } = await sb.from('profiles').select('*').eq('id', data.session.user.id).single();
+        if (p) {
+            const prefs = p.notification_prefs || { email: true, sms: false };
+            currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
+            $('loginScreen').classList.add('hidden');
+            $('appContainer').style.display = 'block';
+            $('userNameDisplay').innerText = p.name;
+            $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
+            initApp();
+        }
+    }
 });
+
+// Register passkey handler
+$('passkeyRegisterBtn').addEventListener('click', async () => {
+    try {
+        const { error } = await sb.auth.registerPasskey();
+        if (error) return showToast('Failed to register Face ID: ' + error.message, 'denied');
+        showToast('Face ID registered successfully! You can now use it to sign in.', 'success');
+        $('passkeyRegisterBtn').style.display = 'none';
+    } catch (err) {
+        showToast('Face ID registration error: ' + err.message, 'denied');
+    }
+});
+
 $('logoutBtn').addEventListener('click', () => sb.auth.signOut());
 
 async function loadEmployees() {
@@ -1265,7 +1362,7 @@ window.decideTimeoff = async function (id, status) {
     if (error) return showToast('Could not update: ' + error.message, 'denied');
     await loadTimeoff(); renderTimeoffRequestsPanel(); renderCalendar();
     const word = status === 'approved' ? 'APPROVED' : 'DENIED', range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
-    showToast(`${status === 'approved' ? '' : ''}Time-off ${status} for ${req.empName} (${range})`, status === 'approved' ? '' : 'denied');
+    showToast(`Time-off ${status} for ${req.empName} (${range})`, status === 'approved' ? '' : 'denied');
     api({ action: 'notify', userId: req.empId, subject: `Your time-off request was ${status}`, message: `Your time-off request for ${range} has been ${word}.` });
     api({ action: 'sms', userId: req.empId, message: `Your time-off request for ${range} has been ${word}.` });
 };
