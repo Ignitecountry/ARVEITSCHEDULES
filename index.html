@@ -609,7 +609,7 @@ function timeoffOccursOn(req, date) {
 
 async function api(body) {
     try {
-        const { data, error } = await sb.functions.invoke('api', { body });
+        const { data, error } = await sb.functions.invoke('send-email', { body });
         if (error) {
             const text = await error.context?.text?.();
             showToast('Server error: ' + (text || error.message), 'denied');
