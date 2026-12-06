@@ -10,7 +10,6 @@
         * { margin:0; padding:0; box-sizing:border-box; font-family:system-ui,'Segoe UI',Roboto,'Helvetica Neue',sans-serif; }
         body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; display:flex; justify-content:center; align-items:flex-start; }
         .app-container { max-width:1440px; width:100%; background:#c0e4d3; border-radius:24px; box-shadow:0 20px 40px -10px rgba(30,70,50,.15); overflow:hidden; padding:20px; border:1px solid #dde9e2; }
-
         .login-screen { position:fixed; inset:0; background:linear-gradient(135deg,#1e4a3b 0%,#2a6b55 100%); display:flex; align-items:center; justify-content:center; z-index:5000; padding:16px; }
         .login-screen.hidden { display:none; }
         .login-box { background:white; border-radius:24px; padding:32px 24px; width:100%; max-width:420px; box-shadow:0 30px 60px -15px rgba(0,0,0,.4); }
@@ -23,7 +22,6 @@
         .login-box .login-btn:hover { background:#143b2e; }
         .login-box .login-hint { text-align:center; font-size:.75rem; color:#7c9188; margin-top:16px; line-height:1.6; }
         .login-box .login-hint strong { color:#1e4a3b; }
-
         .top-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px; }
         .brand h1 { font-size:1.5rem; font-weight:600; letter-spacing:-.5px; color:#1e4a3b; }
         .brand span { font-weight:350; color:#6b7f78; font-size:.85rem; display:block; margin-top:2px; }
@@ -32,16 +30,13 @@
         .user-badge .user-name { font-weight:600; color:#1e4a3b; }
         .user-badge .logout-btn { background:transparent; border:1px solid #bdd2c7; border-radius:30px; padding:3px 10px; font-size:.7rem; font-weight:500; cursor:pointer; color:#1e4a3b; transition:.15s; }
         .user-badge .logout-btn:hover { background:#d9e8e1; }
-        
         .notif-settings-btn { background:#f4f9f6; border:1px solid #bdd2c7; border-radius:50%; width:32px; height:32px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#1e4a3b; transition:.15s; font-size:.85rem; }
         .notif-settings-btn:hover { background:#e2ede7; }
-
         .notif-bar { background:#fcf9e8; border-left:4px solid #d4a74c; padding:10px 14px; border-radius:14px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; color:#5e4e2e; flex-wrap:wrap; gap:10px; }
         .notif-bar i { margin-right:6px; color:#b3862d; }
         .notif-actions { display:flex; gap:6px; flex-wrap:wrap; }
         .ping-btn { background:transparent; border:1px solid #c9b27c; padding:5px 12px; border-radius:30px; font-size:.75rem; font-weight:500; cursor:pointer; color:#5e4e2e; transition:.15s; display:inline-flex; align-items:center; gap:5px; }
         .ping-btn:hover { background:#e7dfc6; }
-
         .today-card { background:linear-gradient(135deg,#1e4a3b 0%,#2a6b55 100%); color:white; border-radius:20px; padding:18px 20px; margin-bottom:18px; box-shadow:0 10px 25px -5px rgba(30,74,59,.4); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; }
         .today-card.hidden { display:none; }
         .today-card .today-label { font-size:.7rem; text-transform:uppercase; letter-spacing:1.2px; opacity:.8; margin-bottom:4px; }
@@ -51,7 +46,6 @@
         .today-shift-info .shift-time { font-size:1.1rem; font-weight:700; }
         .today-shift-info .shift-position { font-size:.8rem; opacity:.85; margin-top:2px; }
         .today-shift-info .no-shift { font-size:.95rem; opacity:.9; font-weight:500; }
-
         .calendar-section { background:#195e49; border-radius:24px; border:1px solid #e0eae4; padding:22px 22px 18px; box-shadow:0 4px 12px rgba(0,20,10,.02); margin-bottom:24px; max-width:600px; margin-left:auto; margin-right:auto; }
         .calendar-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; margin-top:8px; }
         .cal-day-name { text-align:center; font-size:.65rem; font-weight:600; text-transform:uppercase; color:#c9dfd4; padding:4px 0; }
@@ -77,7 +71,6 @@
         .cal-day.timeoff-approved .day-number { color:#fff; }
         .cal-day.timeoff-approved .event-title { color:#eafff2; }
         .cal-day.timeoff-denied { background:#ececec !important; border-color:#c8c8c8 !important; color:#666; }
-
         .schedule-section { margin-top:4px; }
         .schedule-header-bar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; }
         .schedule-header-bar h2 { font-size:1.15rem; font-weight:600; color:#1e3f34; display:flex; align-items:center; gap:8px; }
@@ -122,7 +115,6 @@
         #shiftListEditor h4 { font-size:.8rem; color:#1e4a3b; margin-bottom:6px; }
         .shift-list-item { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 6px; background:white; border:1px solid #e0eae4; border-radius:8px; margin-bottom:4px; font-size:.75rem; }
         .shift-list-item button { background:#a1411c; color:white; border:none; border-radius:6px; padding:2px 8px; font-size:.65rem; cursor:pointer; }
-
         .manager-tools { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; align-items:center; }
         .btn-small { background:#1e4a3b; color:white; border:none; border-radius:30px; padding:8px 14px; font-size:.78rem; font-weight:500; cursor:pointer; transition:.15s; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
         .btn-small:hover { background:#143b2e; }
@@ -170,7 +162,6 @@
         .invite-link-box .link-text { color:#1e4a3b; font-weight:500; word-break:break-all; flex:1; }
         .invite-link-box .copy-btn { background:#1e4a3b; color:white; border:none; border-radius:20px; padding:4px 12px; font-size:.7rem; cursor:pointer; }
         .invite-link-box .copy-btn:hover { background:#143b2e; }
-
         .role-row { display:flex; align-items:center; gap:12px; padding:10px 12px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:12px; margin-bottom:6px; font-size:.8rem; }
         .role-toggles { display:flex; flex-direction:column; gap:4px; padding-right:10px; border-right:1px solid #e0eae4; min-width:60px; }
         .role-toggles label { display:flex; align-items:center; gap:5px; font-size:.7rem; color:#4b6b5e; cursor:pointer; white-space:nowrap; }
@@ -182,7 +173,6 @@
         .role-person .role-phone-input:focus { outline:2px solid #a8c9b9; border-color:transparent; }
         .role-phone-save { margin-top:4px; background:#2a6b55; color:white; border:none; border-radius:20px; padding:3px 10px; font-size:.65rem; cursor:pointer; width:fit-content; }
         .role-phone-save:hover { background:#1e5442; }
-
         .shift-editor-popup, .event-editor-popup, .timeoff-popup, .broadcast-popup, .notif-settings-popup, .timeoff-list-popup { background:#fff; border-radius:20px; box-shadow:0 12px 30px rgba(0,40,20,.2); padding:20px; border:1px solid #d0e2d9; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1000; width:calc(100% - 32px); max-width:380px; display:none; max-height:90vh; overflow-y:auto; }
         .shift-editor-popup.active, .event-editor-popup.active, .timeoff-popup.active, .broadcast-popup.active, .notif-settings-popup.active, .timeoff-list-popup.active { display:block; }
         .popup-overlay { position:fixed; inset:0; background:rgba(0,20,10,.3); backdrop-filter:blur(3px); z-index:999; display:none; }
@@ -200,25 +190,21 @@
         .employee-timeoff-bar { background:#f4f9f6; border:1px solid #d0e2d9; border-radius:14px; padding:12px 14px; margin-bottom:16px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; }
         .employee-timeoff-bar .info { font-size:.8rem; color:#4b6b5e; }
         .employee-timeoff-bar .info strong { color:#1e4a3b; }
-
         .broadcast-channels, .notif-prefs-channels { display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
         .broadcast-channels label, .notif-prefs-channels label { display:flex; align-items:center; gap:6px; font-size:.8rem; color:#1e4a3b; background:#f4f9f6; border:1px solid #d0e2d9; border-radius:30px; padding:6px 12px; cursor:pointer; font-weight:500; }
         .broadcast-channels input[type="checkbox"], .notif-prefs-channels input[type="checkbox"] { accent-color:#2a6b55; cursor:pointer; }
-
         .timeoff-list-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:10px; margin-bottom:6px; font-size:.8rem; }
         .timeoff-list-item .name { font-weight:600; color:#1e3f34; }
         .timeoff-list-item .status-badge { font-size:.65rem; font-weight:700; padding:2px 8px; border-radius:30px; text-transform:uppercase; }
         .timeoff-list-item .status-badge.pending { background:#fdf6e3; color:#b3862d; }
         .timeoff-list-item .status-badge.approved { background:#e4f0ea; color:#2a6b55; }
         .timeoff-list-item .status-badge.denied { background:#f8dede; color:#a1411c; }
-
         .toast-container { position:fixed; bottom:16px; right:16px; left:16px; z-index:1200; display:flex; flex-direction:column; gap:8px; align-items:flex-end; pointer-events:none; }
         .toast { background:#1e4a3b; color:white; padding:12px 18px; border-radius:30px; box-shadow:0 10px 25px rgba(0,0,0,.2); font-size:.8rem; display:flex; align-items:center; gap:8px; animation:slideIn .25s ease; max-width:100%; pointer-events:auto; }
         .toast.warning { background:#b3862d; }
         .toast.success { background:#2a6b55; }
         .toast.denied { background:#a1411c; }
         @keyframes slideIn { from { transform:translateX(120%); opacity:0; } to { transform:translateX(0); opacity:1; } }
-
         @media (max-width:900px) { .manager-panel-grid { grid-template-columns:1fr; } }
         @media (max-width:768px) { .calendar-section { max-width:100%; padding:12px; } .calendar-grid { gap:1px; } .cal-day { font-size:.7rem; } }
         @media (max-width:600px) {
@@ -278,7 +264,7 @@
             <div class="login-hint"><a href="#" id="forgotBtn" style="color:#1e4a3b;font-weight:600;">Forgot password?</a></div>
         </div>
         <div id="resetForm" style="display:none;">
-            <p>Choose a new password (at least 8 characters).</p>
+            <p id="resetFormTitle">Choose a new password (at least 8 characters).</p>
             <label for="newPw">New password</label>
             <input type="password" id="newPw" autocomplete="new-password">
             <label for="newPw2">Confirm password</label>
@@ -567,8 +553,7 @@ function groupForPosition(pos) {
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null;
-let needPw = false; // Will be set by auth state change
-let forcePasswordSet = false; // Blocks app access until password is set
+let forcePasswordSet = false;
 const now0 = new Date();
 const today = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate());
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
@@ -628,9 +613,9 @@ async function api(body) {
             return null;
         }
         return data;
-    } catch (e) { 
+    } catch (e) {
         showToast('Network error: ' + e.message, 'denied');
-        return null; 
+        return null;
     }
 }
 
@@ -643,88 +628,99 @@ async function broadcastNotify({ email, sms, subject, message }) {
     }
 }
 
-// --- AUTH STATE HANDLER ---
-// This is the core of the forced password flow.
-sb.auth.onAuthStateChange(async (event, session) => {
-    console.log('Auth event:', event, 'Session type:', session?.user?.aud);
+// --- AUTH HANDLERS ---
 
-    // 1. Handle recovery/invite links (these force a password set)
-    if (event === 'PASSWORD_RECOVERY') {
-        needPw = true;
-        forcePasswordSet = true;
-        $('loginScreen').classList.remove('hidden');
-        $('loginForm').style.display = 'none';
-        $('resetForm').style.display = 'block';
-        $('setPwMsg').innerText = '';
+function showPasswordSetForm(title) {
+    forcePasswordSet = true;
+    $('loginScreen').classList.remove('hidden');
+    $('loginForm').style.display = 'none';
+    $('resetForm').style.display = 'block';
+    if (title) $('resetFormTitle').innerText = title;
+    loginMsg('');
+}
+
+function showLoginForm() {
+    forcePasswordSet = false;
+    $('appContainer').style.display = 'none';
+    $('loginScreen').classList.remove('hidden');
+    $('loginForm').style.display = 'block';
+    $('resetForm').style.display = 'none';
+}
+
+function detectAuthFlowInUrl() {
+    const hash = window.location.hash.substring(1);
+    if (!hash) return null;
+    const params = new URLSearchParams(hash);
+    const type = params.get('type');
+    if (type === 'invite') return 'invite';
+    if (type === 'recovery') return 'recovery';
+    return null;
+}
+
+async function handleSignedIn(session) {
+    if (currentUser && currentUser.id === session.user.id) return;
+    const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
+    if (error || !p) {
+        loginMsg('No staff profile found for this account. Ask your manager.');
+        await sb.auth.signOut();
+        showLoginForm();
         return;
     }
+    const prefs = p.notification_prefs || { email: true, sms: false };
+    currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
+    loginMsg('');
+    $('loginScreen').classList.add('hidden');
+    $('appContainer').style.display = 'block';
+    $('userNameDisplay').innerText = p.name;
+    $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
+    $('passkeyRegisterBtn').style.display = 'inline-flex';
+    initApp();
+}
 
-    // Check URL hash for invite type on SIGNED_IN
+sb.auth.onAuthStateChange(async (event, session) => {
+    if (event === 'PASSWORD_RECOVERY') {
+        showPasswordSetForm('Choose a new password to reset your account.');
+        return;
+    }
     if (event === 'SIGNED_IN' && session) {
-        const hashParams = new URLSearchParams(window.location.hash.substring(1));
-        const type = hashParams.get('type');
-        if (type === 'invite') {
-            needPw = true;
-            forcePasswordSet = true;
-            $('loginScreen').classList.remove('hidden');
-            $('loginForm').style.display = 'none';
-            $('resetForm').style.display = 'block';
-            $('setPwMsg').innerText = '';
-            // Clear the hash so it doesn't retrigger
+        const flowType = detectAuthFlowInUrl();
+        if (flowType === 'invite' || flowType === 'recovery') {
+            showPasswordSetForm(
+                flowType === 'invite'
+                    ? 'Welcome! Please set a password for your account.'
+                    : 'Please set a new password.'
+            );
             history.replaceState(null, '', location.pathname);
             return;
         }
-    }
-
-    // 2. If a user is logged in and doesn't need a password, proceed to app
-    if (session && !forcePasswordSet) {
-        if (currentUser && currentUser.id === session.user.id) return;
-        const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
-        if (error || !p) { loginMsg('No staff profile found for this account. Ask your manager.'); await sb.auth.signOut(); return; }
-        
-        const prefs = p.notification_prefs || { email: true, sms: false };
-        currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
-        loginMsg('');
-        $('loginScreen').classList.add('hidden');
-        $('appContainer').style.display = 'block';
-        $('userNameDisplay').innerText = p.name;
-        $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
-        
-        // Show passkey register button if they haven't registered yet
-        $('passkeyRegisterBtn').style.display = 'inline-flex';
-        
-        initApp();
+        if (forcePasswordSet) return;
+        await handleSignedIn(session);
         return;
     }
-
-    // 3. No session: show login
-    if (!session) {
+    if (event === 'SIGNED_OUT') {
         currentUser = null;
-        forcePasswordSet = false;
-        $('appContainer').style.display = 'none';
-        $('loginScreen').classList.remove('hidden');
-        $('loginForm').style.display = 'block';
-        $('resetForm').style.display = 'none';
+        showLoginForm();
     }
 });
 
-// Handle the initial session (e.g. page load with existing session)
-sb.auth.getSession().then(({ data: { session } }) => {
-    if (session) {
-        // Check if it's an invite/recovery link
-        const hashParams = new URLSearchParams(window.location.hash.substring(1));
-        const type = hashParams.get('type');
-        if (type === 'invite' || type === 'recovery') {
-            forcePasswordSet = true;
-            $('loginScreen').classList.remove('hidden');
-            $('loginForm').style.display = 'none';
-            $('resetForm').style.display = 'block';
-        } else {
-            // Normal session, let onAuthStateChange handle it
-            sb.auth.onAuthStateChange(() => {}); // Trigger a no-op to kick the handler
-        }
+// Initial session check (handles page reload with an existing session)
+(async () => {
+    const flowType = detectAuthFlowInUrl();
+    if (flowType) {
+        showPasswordSetForm(
+            flowType === 'invite'
+                ? 'Welcome! Please set a password for your account.'
+                : 'Please set a new password.'
+        );
+        return;
     }
-});
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) {
+        await handleSignedIn(session);
+    } else {
+        showLoginForm();
+    }
+})();
 
 $('loginBtn').addEventListener('click', async () => {
     loginMsg('');
@@ -743,41 +739,36 @@ $('forgotBtn').addEventListener('click', async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
     if (!email) return loginMsg('Type your email above first.');
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    const { error } = await sb.auth.resetPasswordForEmail(email, {
+        redirectTo: location.origin + location.pathname
+    });
     loginMsg(error ? error.message : 'If that email has an account, a reset link is on its way.');
 });
 
-// Save password handler (used for both reset and invite)
 $('savePwBtn').addEventListener('click', async () => {
     const a = $('newPw').value, b = $('newPw2').value;
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
     if (a !== b) return loginMsg('Passwords do not match.');
-    
+
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) {
+        return loginMsg('Session expired. Please use the email link again.');
+    }
+
     const { error } = await sb.auth.updateUser({ password: a });
     if (error) return loginMsg(error.message);
-    
-    // Password set successfully. Now force a session refresh and route to app.
+
     forcePasswordSet = false;
-    needPw = false;
     history.replaceState(null, '', location.pathname);
-    
-    // Get the fresh session and proceed
-    const { data } = await sb.auth.getSession();
-    if (data.session) {
-        const { data: p } = await sb.from('profiles').select('*').eq('id', data.session.user.id).single();
-        if (p) {
-            const prefs = p.notification_prefs || { email: true, sms: false };
-            currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
-            $('loginScreen').classList.add('hidden');
-            $('appContainer').style.display = 'block';
-            $('userNameDisplay').innerText = p.name;
-            $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
-            initApp();
-        }
+    loginMsg('');
+
+    // Fetch the fresh session after password update
+    const { data: fresh } = await sb.auth.getSession();
+    if (fresh.session) {
+        await handleSignedIn(fresh.session);
     }
 });
 
-// Register passkey handler
 $('passkeyRegisterBtn').addEventListener('click', async () => {
     try {
         const { error } = await sb.auth.registerPasskey();
@@ -869,10 +860,7 @@ function eventOccursOn(event, date) {
     return false;
 }
 function getEventsForDate(date) { return calendarEvents.filter(ev => eventOccursOn(ev, date)); }
-
-function getTimeoffRequestsForDate(date) {
-    return timeoffRequests.filter(r => timeoffOccursOn(r, date));
-}
+function getTimeoffRequestsForDate(date) { return timeoffRequests.filter(r => timeoffOccursOn(r, date)); }
 
 function getVisibleTimeoffStatusForDate(date) {
     const hits = getTimeoffRequestsForDate(date);
@@ -924,11 +912,8 @@ function renderCalendar() {
             const evs = getEventsForDate(dateObj);
             const toHits = getTimeoffRequestsForDate(dateObj);
             if (isManagerOrAssistant()) {
-                if (toHits.length) {
-                    openTimeoffListPopup(dateObj, toHits);
-                } else {
-                    openEventEditor(dateObj);
-                }
+                if (toHits.length) openTimeoffListPopup(dateObj, toHits);
+                else openEventEditor(dateObj);
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
             }
