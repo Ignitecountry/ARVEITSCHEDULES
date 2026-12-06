@@ -1,11 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <!-- UPGRADED SDK FOR PASSKEYS -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0/dist/umd/supabase.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Arveit Schedules· Staff Hub</title>
+    <title>Arveit Schedules</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
         * { margin:0; padding:0; box-sizing:border-box; font-family:system-ui,'Segoe UI',Roboto,'Helvetica Neue',sans-serif; }
@@ -34,22 +33,8 @@
         .user-badge .logout-btn { background:transparent; border:1px solid #bdd2c7; border-radius:30px; padding:3px 10px; font-size:.7rem; font-weight:500; cursor:pointer; color:#1e4a3b; transition:.15s; }
         .user-badge .logout-btn:hover { background:#d9e8e1; }
         
-        /* COMPACT NOTIF SETTINGS BUTTON */
-        .notif-settings-btn {
-            background: #f4f9f6;
-            border: 1px solid #bdd2c7;
-            border-radius: 50%;
-            width: 32px;
-            height: 32px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            color: #1e4a3b;
-            transition: .15s;
-            font-size: .85rem;
-        }
-        .notif-settings-btn:hover { background: #e2ede7; }
+        .notif-settings-btn { background:#f4f9f6; border:1px solid #bdd2c7; border-radius:50%; width:32px; height:32px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#1e4a3b; transition:.15s; font-size:.85rem; }
+        .notif-settings-btn:hover { background:#e2ede7; }
 
         .notif-bar { background:#fcf9e8; border-left:4px solid #d4a74c; padding:10px 14px; border-radius:14px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; color:#5e4e2e; flex-wrap:wrap; gap:10px; }
         .notif-bar i { margin-right:6px; color:#b3862d; }
@@ -198,14 +183,14 @@
         .role-phone-save { margin-top:4px; background:#2a6b55; color:white; border:none; border-radius:20px; padding:3px 10px; font-size:.65rem; cursor:pointer; width:fit-content; }
         .role-phone-save:hover { background:#1e5442; }
 
-        .shift-editor-popup, .event-editor-popup, .timeoff-popup, .broadcast-popup, .notif-settings-popup { background:#fff; border-radius:20px; box-shadow:0 12px 30px rgba(0,40,20,.2); padding:20px; border:1px solid #d0e2d9; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1000; width:calc(100% - 32px); max-width:380px; display:none; max-height:90vh; overflow-y:auto; }
-        .shift-editor-popup.active, .event-editor-popup.active, .timeoff-popup.active, .broadcast-popup.active, .notif-settings-popup.active { display:block; }
+        .shift-editor-popup, .event-editor-popup, .timeoff-popup, .broadcast-popup, .notif-settings-popup, .timeoff-list-popup { background:#fff; border-radius:20px; box-shadow:0 12px 30px rgba(0,40,20,.2); padding:20px; border:1px solid #d0e2d9; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1000; width:calc(100% - 32px); max-width:380px; display:none; max-height:90vh; overflow-y:auto; }
+        .shift-editor-popup.active, .event-editor-popup.active, .timeoff-popup.active, .broadcast-popup.active, .notif-settings-popup.active, .timeoff-list-popup.active { display:block; }
         .popup-overlay { position:fixed; inset:0; background:rgba(0,20,10,.3); backdrop-filter:blur(3px); z-index:999; display:none; }
         .popup-overlay.active { display:block; }
-        .shift-editor-popup h3, .event-editor-popup h3, .timeoff-popup h3, .broadcast-popup h3, .notif-settings-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
-        .shift-editor-popup label, .event-editor-popup label, .timeoff-popup label, .broadcast-popup label, .notif-settings-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
-        .shift-editor-popup input, .shift-editor-popup select, .event-editor-popup input, .event-editor-popup select, .timeoff-popup input, .timeoff-popup select, .timeoff-popup textarea, .broadcast-popup input, .broadcast-popup select, .broadcast-popup textarea, .notif-settings-popup input, .notif-settings-popup select, .notif-settings-popup textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
-        .shift-editor-popup input:focus, .shift-editor-popup select:focus, .event-editor-popup input:focus, .event-editor-popup select:focus, .timeoff-popup input:focus, .timeoff-popup select:focus, .timeoff-popup textarea:focus, .broadcast-popup input:focus, .broadcast-popup select:focus, .broadcast-popup textarea:focus, .notif-settings-popup input:focus, .notif-settings-popup select:focus, .notif-settings-popup textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
+        .shift-editor-popup h3, .event-editor-popup h3, .timeoff-popup h3, .broadcast-popup h3, .notif-settings-popup h3, .timeoff-list-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+        .shift-editor-popup label, .event-editor-popup label, .timeoff-popup label, .broadcast-popup label, .notif-settings-popup label, .timeoff-list-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+        .shift-editor-popup input, .shift-editor-popup select, .event-editor-popup input, .event-editor-popup select, .timeoff-popup input, .timeoff-popup select, .timeoff-popup textarea, .broadcast-popup input, .broadcast-popup select, .broadcast-popup textarea, .notif-settings-popup input, .notif-settings-popup select, .notif-settings-popup textarea, .timeoff-list-popup input, .timeoff-list-popup select, .timeoff-list-popup textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
+        .shift-editor-popup input:focus, .shift-editor-popup select:focus, .event-editor-popup input:focus, .event-editor-popup select:focus, .timeoff-popup input:focus, .timeoff-popup select:focus, .timeoff-popup textarea:focus, .broadcast-popup input:focus, .broadcast-popup select:focus, .broadcast-popup textarea:focus, .notif-settings-popup input:focus, .notif-settings-popup select:focus, .notif-settings-popup textarea:focus, .timeoff-list-popup input:focus, .timeoff-list-popup select:focus, .timeoff-list-popup textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
         .popup-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; flex-wrap:wrap; }
         .repeat-options { background:#f4f9f6; border-radius:10px; padding:10px; margin-bottom:12px; border:1px solid #d0e2d9; }
         .repeat-options label { display:flex; align-items:center; gap:8px; font-size:.8rem; font-weight:500; color:#1e4a3b; margin-bottom:6px; }
@@ -219,6 +204,13 @@
         .broadcast-channels, .notif-prefs-channels { display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
         .broadcast-channels label, .notif-prefs-channels label { display:flex; align-items:center; gap:6px; font-size:.8rem; color:#1e4a3b; background:#f4f9f6; border:1px solid #d0e2d9; border-radius:30px; padding:6px 12px; cursor:pointer; font-weight:500; }
         .broadcast-channels input[type="checkbox"], .notif-prefs-channels input[type="checkbox"] { accent-color:#2a6b55; cursor:pointer; }
+
+        .timeoff-list-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:10px; margin-bottom:6px; font-size:.8rem; }
+        .timeoff-list-item .name { font-weight:600; color:#1e3f34; }
+        .timeoff-list-item .status-badge { font-size:.65rem; font-weight:700; padding:2px 8px; border-radius:30px; text-transform:uppercase; }
+        .timeoff-list-item .status-badge.pending { background:#fdf6e3; color:#b3862d; }
+        .timeoff-list-item .status-badge.approved { background:#e4f0ea; color:#2a6b55; }
+        .timeoff-list-item .status-badge.denied { background:#f8dede; color:#a1411c; }
 
         .toast-container { position:fixed; bottom:16px; right:16px; left:16px; z-index:1200; display:flex; flex-direction:column; gap:8px; align-items:flex-end; pointer-events:none; }
         .toast { background:#1e4a3b; color:white; padding:12px 18px; border-radius:30px; box-shadow:0 10px 25px rgba(0,0,0,.2); font-size:.8rem; display:flex; align-items:center; gap:8px; animation:slideIn .25s ease; max-width:100%; pointer-events:auto; }
@@ -276,16 +268,13 @@
         <div id="loginForm">
             <p>Sign in to view your schedule and team calendar.</p>
             <label for="loginEmail">Email</label>
-            <input type="email" id="loginEmail" placeholder="you@springgardens.com" autocomplete="username">
+            <input type="email" id="loginEmail" placeholder="you@arveitschedules.com" autocomplete="username">
             <label for="loginPassword">Password</label>
             <input type="password" id="loginPassword" placeholder="••••••••" autocomplete="current-password">
             <button class="login-btn" id="loginBtn"><i class="fas fa-sign-in-alt"></i> Sign in</button>
-            
-            <!-- PASSKEY LOGIN BUTTON -->
             <button class="login-btn" id="passkeyLoginBtn" style="margin-top:8px; background:#2a6b55;">
-                <i class=</i> Login with Face ID / Touch ID
+                <i class="fas fa-fingerprint"></i> Login with Face ID / Touch ID
             </button>
-
             <div class="login-hint"><a href="#" id="forgotBtn" style="color:#1e4a3b;font-weight:600;">Forgot password?</a></div>
         </div>
         <div id="resetForm" style="display:none;">
@@ -303,19 +292,16 @@
 <div class="app-container" id="appContainer" style="display:none;">
     <div class="top-bar">
         <div class="brand">
-            <h1>Arveit Schedule </h1>
+            <h1>Arveit Schedules</h1>
             <span>Staff scheduling & Calendar</span>
         </div>
         <div class="user-badge">
             <i class="fas fa-user-circle"></i>
             <span class="user-name" id="userNameDisplay">—</span>
             <span id="userRoleDisplay" style="font-size:.7rem;color:#6b7f78;text-transform:uppercase;letter-spacing:.5px;">—</span>
-            
-            <!-- COMPACT NOTIF SETTINGS BUTTON -->
             <button class="notif-settings-btn" id="notifSettingsBtn" title="Notification Settings">
                 <i class="fas fa-cog"></i>
             </button>
-            
             <button class="logout-btn" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Logout</button>
         </div>
     </div>
@@ -323,7 +309,7 @@
     <div class="notif-bar" id="notifBar">
         <div><i class="fas fa-bell"></i> <span id="notifText">Welcome! Notifications will appear here.</span></div>
         <div class="notif-actions">
-            <button class="ping-btn" id="manualNotifyBtn"><i class="fas fa-bell"></i> Email team</button>
+            <button class="ping-btn" id="manualNotifyBtn"><i class="fas fa-envelope"></i> Email team</button>
             <button class="ping-btn" id="manualSmsBtn"><i class="fas fa-sms"></i> Text team</button>
         </div>
     </div>
@@ -420,18 +406,18 @@
             <div class="panel-header"><h3><i class="fas fa-user-plus"></i> Invite team</h3></div>
             <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Send a login link to new team members.</p>
             <div class="invite-row">
-                <input type="email" id="inviteEmailInput" placeholder="name@springgardens.com">
+                <input type="email" id="inviteEmailInput" placeholder="name@arveitschedules.com">
                 <select id="inviteRoleSelect"><option value="employee">Employee</option><option value="assistant">Assistant Manager</option></select>
                 <button class="btn-small btn-invite" id="sendInviteBtn"><i class="fas fa-paper-plane"></i> Invite</button>
             </div>
             <div class="invite-link-box" id="inviteLinkBox" style="display:none;">
-                <span class="link-text" id="inviteLinkText">https://springgardens.draper/join/abc123</span>
+                <span class="link-text" id="inviteLinkText">https://arveitschedules.com/join/abc123</span>
                 <button class="copy-btn" id="copyInviteLinkBtn"><i class="fas fa-copy"></i> Copy</button>
             </div>
             <div style="margin-top:12px;">
                 <p style="font-size:.7rem;color:#7c9188;">General team link:</p>
                 <div class="invite-link-box">
-                    <span class="link-text" id="generalInviteLink">https://springgardens.draper/team/join/8f3a2c</span>
+                    <span class="link-text" id="generalInviteLink">https://arveitschedules.com/team/join/8f3a2c</span>
                     <button class="copy-btn" id="copyGeneralLinkBtn"><i class="fas fa-copy"></i> Copy</button>
                 </div>
             </div>
@@ -531,7 +517,6 @@
     </div>
 </div>
 
-<!-- NOTIFICATION SETTINGS POPUP -->
 <div class="notif-settings-popup" id="notifSettingsPopup">
     <h3><i class="fas fa-cog"></i> Notification Settings</h3>
     <p style="font-size:0.8rem; color:#5b746a; margin-bottom:12px;">Choose how you want to receive alerts. You must pick at least one.</p>
@@ -545,18 +530,21 @@
     </div>
 </div>
 
+<div class="timeoff-list-popup" id="timeoffListPopup">
+    <h3><i class="fas fa-users"></i> <span id="timeoffListTitle">Time-off requests</span></h3>
+    <div id="timeoffListContent"></div>
+    <div class="popup-actions">
+        <button class="btn-small" id="closeTimeoffListBtn">Close</button>
+    </div>
+</div>
+
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
-// ====== SUPABASE ======
 const SUPABASE_URL = 'https://tgkwfhlcaqymdryvhyhn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_10p-M7cbSE1GFNg2-WziKg_6_Us-mtU';
-
-// ENABLE PASSKEY EXPERIMENTAL FLAG
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: {
-        experimental: { passkey: true }
-    }
+    auth: { experimental: { passkey: true } }
 });
 
 const $ = id => document.getElementById(id);
@@ -567,12 +555,7 @@ const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); retu
 const mondayOf = d => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -((d.getDay()+6)%7));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-const POSITION_GROUP = {
-    'Server': 'foh',
-    'Host':   'foh',
-    'Chef':   'boh',
-    'Line Cook': 'boh'
-};
+const POSITION_GROUP = { 'Server':'foh', 'Host':'foh', 'Chef':'boh', 'Line Cook':'boh' };
 function groupForPosition(pos) {
     const p = String(pos || '').toLowerCase();
     if (p === 'server' || p === 'host') return 'foh';
@@ -627,13 +610,20 @@ function timeoffOccursOn(req, date) {
 async function api(body) {
     try {
         const { data, error } = await sb.functions.invoke('api', { body });
-        if (error || data?.error) { showToast('Server error: ' + (data?.error || error.message), 'denied'); return null; }
+        if (error) {
+            const text = await error.context?.text?.();
+            showToast('Server error: ' + (text || error.message), 'denied');
+            return null;
+        }
         return data;
-    } catch (e) { return null; }
+    } catch (e) { 
+        showToast('Network error: ' + e.message, 'denied');
+        return null; 
+    }
 }
 
 async function broadcastNotify({ email, sms, subject, message }) {
-    if (email) await api({ action: 'notify', subject: subject || 'Spring Gardens update', message });
+    if (email) await api({ action: 'notify', subject: subject || 'Arveit Schedules update', message });
     if (sms) await api({ action: 'sms', to: 'team', message });
     if (isManagerOrAssistant()) {
         $('notifText').innerText = message;
@@ -641,12 +631,10 @@ async function broadcastNotify({ email, sms, subject, message }) {
     }
 }
 
-// ---------- AUTH ----------
 sb.auth.onAuthStateChange((ev, session) => {
     if (ev === 'PASSWORD_RECOVERY') needPw = true;
     setTimeout(() => route(session), 0);
 });
-
 async function route(session) {
     if (!session) {
         currentUser = null;
@@ -654,7 +642,6 @@ async function route(session) {
         $('loginScreen').classList.remove('hidden');
         $('loginForm').style.display = 'block';
         $('resetForm').style.display = 'none';
-        $('passkeyLoginBtn').style.display = 'inline-flex'; // Show on login
         return;
     }
     if (needPw) {
@@ -667,9 +654,7 @@ async function route(session) {
     const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
     if (error || !p) { loginMsg('No staff profile found for this account. Ask your manager.'); await sb.auth.signOut(); return; }
     
-    // Default notification prefs
     const prefs = p.notification_prefs || { email: true, sms: false };
-    
     currentUser = { id: p.id, name: p.name, email: p.email, role: p.role, phone: p.phone, notifPrefs: prefs };
     loginMsg('');
     $('loginScreen').classList.add('hidden');
@@ -678,26 +663,19 @@ async function route(session) {
     $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
     initApp();
 }
-
 $('loginBtn').addEventListener('click', async () => {
     loginMsg('');
     const { error } = await sb.auth.signInWithPassword({ email: $('loginEmail').value.trim(), password: $('loginPassword').value });
     if (error) loginMsg('Incorrect email or password.');
 });
-
 $('loginPassword').addEventListener('keypress', e => { if (e.key === 'Enter') $('loginBtn').click(); });
-
-// PASSKEY LOGIN HANDLER
 $('passkeyLoginBtn').addEventListener('click', async () => {
     loginMsg('');
     try {
         const { error } = await sb.auth.signInWithPasskey();
         if (error) loginMsg('Face ID login failed: ' + error.message);
-    } catch (err) {
-        loginMsg('Passkey error: ' + err.message);
-    }
+    } catch (err) { loginMsg('Passkey error: ' + err.message); }
 });
-
 $('forgotBtn').addEventListener('click', async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
@@ -705,7 +683,6 @@ $('forgotBtn').addEventListener('click', async e => {
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     loginMsg(error ? error.message : 'If that email has an account, a reset link is on its way.');
 });
-
 $('savePwBtn').addEventListener('click', async () => {
     const a = $('newPw').value, b = $('newPw2').value;
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
@@ -715,10 +692,8 @@ $('savePwBtn').addEventListener('click', async () => {
     needPw = false; history.replaceState(null, '', location.pathname); loginMsg('');
     const { data } = await sb.auth.getSession(); route(data.session);
 });
-
 $('logoutBtn').addEventListener('click', () => sb.auth.signOut());
 
-// ---------- DATA LOADING ----------
 async function loadEmployees() {
     const { data, error } = await sb.from('profiles').select('*').eq('active', true).order('name');
     if (error) { showToast('Could not load employees: ' + error.message, 'denied'); return; }
@@ -772,7 +747,6 @@ async function loadTimeoff() {
     }));
 }
 
-// ---------- ROLE UI ----------
 function applyRoleUI() {
     const m = isManagerOrAssistant();
     $('managerTools').style.display = m ? 'flex' : 'none';
@@ -786,7 +760,6 @@ function applyRoleUI() {
     renderEmployeeRolesPanel();
 }
 
-// ---------- CALENDAR ----------
 function eventOccursOn(event, date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const o = new Date(event.originDate.getFullYear(), event.originDate.getMonth(), event.originDate.getDate());
@@ -799,13 +772,27 @@ function eventOccursOn(event, date) {
     return false;
 }
 function getEventsForDate(date) { return calendarEvents.filter(ev => eventOccursOn(ev, date)); }
-function getTimeoffStatusForDate(date) {
-    const hits = timeoffRequests.filter(r => timeoffOccursOn(r, date));
+
+function getTimeoffRequestsForDate(date) {
+    return timeoffRequests.filter(r => timeoffOccursOn(r, date));
+}
+
+function getVisibleTimeoffStatusForDate(date) {
+    const hits = getTimeoffRequestsForDate(date);
     if (!hits.length) return null;
-    if (hits.some(r => r.status === 'approved')) return 'approved';
-    if (hits.some(r => r.status === 'pending')) return 'pending';
-    if (hits.some(r => r.status === 'denied')) return 'denied';
-    return null;
+    const m = isManagerOrAssistant();
+    if (m) {
+        if (hits.some(r => r.status === 'approved')) return 'approved';
+        if (hits.some(r => r.status === 'pending')) return 'pending';
+        return null;
+    } else {
+        const mine = hits.filter(r => r.empId === currentUser.id);
+        if (!mine.length) return null;
+        if (mine.some(r => r.status === 'approved')) return 'approved';
+        if (mine.some(r => r.status === 'pending')) return 'pending';
+        if (mine.some(r => r.status === 'denied')) return 'denied';
+        return null;
+    }
 }
 
 function renderCalendar() {
@@ -820,11 +807,11 @@ function renderCalendar() {
         const dateObj = new Date(year, month, d);
         const evs = getEventsForDate(dateObj);
         const isToday = year === today.getFullYear() && month === today.getMonth() && d === today.getDate();
-        const toStatus = getTimeoffStatusForDate(dateObj);
+        const toStatus = getVisibleTimeoffStatusForDate(dateObj);
         const toClass = toStatus ? ` timeoff-${toStatus}` : '';
         let title = '';
         if (toStatus) {
-            const label = toStatus === 'approved' ? '✓ Time off' : toStatus === 'pending' ? '⏳ Pending' : '✕ Denied';
+            const label = toStatus === 'approved' ? 'Time off' : toStatus === 'pending' ? 'Pending' : 'Denied';
             title = `<div class="event-title">${label}</div>`;
         } else if (evs.length) {
             title = `<div class="event-title">${esc(evs[0].title)}${evs.length > 1 ? ` +${evs.length-1}` : ''}</div>`;
@@ -836,16 +823,35 @@ function renderCalendar() {
     document.querySelectorAll('.cal-day:not(.empty-cell)').forEach(day => {
         day.addEventListener('click', () => {
             const [y, m, d] = day.dataset.date.split('-').map(Number);
-            const dateObj = new Date(y, m - 1, d), evs = getEventsForDate(dateObj);
-            const toStatus = getTimeoffStatusForDate(dateObj);
-            if (isManagerOrAssistant()) openEventEditor(dateObj);
-            else if (toStatus) {
-                const r = timeoffRequests.find(x => timeoffOccursOn(x, dateObj));
-                showToast(`Time off — ${r.status}${r.deniedReason ? ' (' + r.deniedReason + ')' : ''}`);
-            } else if (evs.length) showToast('📅 ' + evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
+            const dateObj = new Date(y, m - 1, d);
+            const evs = getEventsForDate(dateObj);
+            const toHits = getTimeoffRequestsForDate(dateObj);
+            if (isManagerOrAssistant()) {
+                if (toHits.length) {
+                    openTimeoffListPopup(dateObj, toHits);
+                } else {
+                    openEventEditor(dateObj);
+                }
+            } else {
+                if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
+            }
         });
     });
 }
+
+function openTimeoffListPopup(dateObj, hits) {
+    $('timeoffListTitle').innerText = 'Time-off requests — ' + formatDateShort(dateObj);
+    $('timeoffListContent').innerHTML = hits.map(r =>
+        `<div class="timeoff-list-item"><span class="name">${esc(r.empName || 'Employee')}</span><span class="status-badge ${r.status}">${r.status}</span></div>`
+    ).join('');
+    $('popupOverlay').classList.add('active');
+    $('timeoffListPopup').classList.add('active');
+}
+function closeTimeoffListPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('timeoffListPopup').classList.remove('active');
+}
+
 function adjustCalendarFontSizes() {
     requestAnimationFrame(() => {
         const cells = document.querySelectorAll('.cal-day:not(.empty-cell)');
@@ -866,7 +872,6 @@ function adjustCalendarFontSizes() {
 let calResizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(calResizeTimer); calResizeTimer = setTimeout(adjustCalendarFontSizes, 120); });
 
-// ---------- EVENT EDITOR ----------
 function openEventEditor(dateObj) {
     if (!isManagerOrAssistant()) return showToast('Only managers can add calendar events');
     const d = dateObj || new Date(currentYear, currentMonth, 15);
@@ -889,7 +894,7 @@ $('existingEvents').addEventListener('click', async e => {
     const { error } = await sb.from('events').delete().eq('id', ev.id);
     if (error) return showToast('Could not delete: ' + error.message, 'denied');
     await loadEvents(); closeEventEditor(); renderCalendar();
-    broadcastNotify({ email: true, sms: false, subject: 'Calendar event removed', message: `🗑️ Calendar event "${ev.title}" was removed` });
+    broadcastNotify({ email: true, sms: false, subject: 'Calendar event removed', message: `Calendar event "${ev.title}" was removed` });
 });
 async function saveEvent() {
     const title = $('eventTitleInput').value.trim();
@@ -900,10 +905,9 @@ async function saveEvent() {
     const { error } = await sb.from('events').insert({ title, event_date: dateVal, repeat });
     if (error) return showToast('Could not save: ' + error.message, 'denied');
     closeEventEditor(); await loadEvents(); renderCalendar();
-    broadcastNotify({ email: true, sms: false, subject: 'New calendar event', message: `📅 Calendar event "${title}" added${repeat !== 'none' ? ` (repeats ${repeat})` : ''} on ${formatDateShort(parseYmd(dateVal))}` });
+    broadcastNotify({ email: true, sms: false, subject: 'New calendar event', message: `Calendar event "${title}" added${repeat !== 'none' ? ` (repeats ${repeat})` : ''} on ${formatDateShort(parseYmd(dateVal))}` });
 }
 
-// ---------- SCHEDULE ----------
 function getEffectiveShifts(emp, dayIdx) {
     const key = weekKey(weekStartDate);
     if (pendingWeeks.has(key)) {
@@ -932,9 +936,7 @@ function renderGroupTable(tbody, group, groupKey) {
             td.dataset.dayIdx = d;
             const allShifts = getEffectiveShifts(emp, d);
             const origShifts = emp.shifts[d] || [];
-            const visible = allShifts
-                .map((s, idx) => ({ s, idx }))
-                .filter(x => groupForPosition(x.s.position) === groupKey);
+            const visible = allShifts.map((s, idx) => ({ s, idx })).filter(x => groupForPosition(x.s.position) === groupKey);
             const stack = document.createElement('div');
             stack.className = 'shift-stack';
             if (visible.length) {
@@ -973,13 +975,7 @@ function renderGroupTable(tbody, group, groupKey) {
 let dragPayload = null;
 function attachDragHandlers(block) {
     block.addEventListener('dragstart', e => {
-        dragPayload = {
-            empId: block.dataset.empId,
-            dayIdx: +block.dataset.dayIdx,
-            shiftIdx: +block.dataset.shiftIdx,
-            duplicate: e.altKey || e.ctrlKey,
-            fromKey: weekKey(weekStartDate)
-        };
+        dragPayload = { empId: block.dataset.empId, dayIdx: +block.dataset.dayIdx, shiftIdx: +block.dataset.shiftIdx, duplicate: e.altKey || e.ctrlKey, fromKey: weekKey(weekStartDate) };
         block.classList.add('dragging');
         e.dataTransfer.effectAllowed = 'copyMove';
         try { e.dataTransfer.setData('text/plain', 'shift'); } catch(_) {}
@@ -1028,9 +1024,7 @@ function ensurePendingWeek() {
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) {
         const shifts = {};
-        employees.forEach(e => {
-            shifts[e.id] = e.shifts.map(day => day.map(s => ({ ...s })));
-        });
+        employees.forEach(e => { shifts[e.id] = e.shifts.map(day => day.map(s => ({ ...s }))); });
         pendingWeeks.set(key, { shifts });
     }
     return pendingWeeks.get(key);
@@ -1102,11 +1096,10 @@ function updateTodayCard() {
             `<div class="shift-time">${formatTime(s.start)} – ${formatTime(s.end)}</div><div class="shift-position">${esc(s.position)} · ${s.hours} hrs${s.lunch ? ' (lunch −0.5)' : ''}</div>`
         ).join('<hr style="border:none;border-top:1px solid rgba(255,255,255,.25);margin:6px 0;">');
     } else {
-        $('todayShiftInfo').innerHTML = '<div class="no-shift">No shift today 🎉</div>';
+        $('todayShiftInfo').innerHTML = '<div class="no-shift">No shift today</div>';
     }
 }
 
-// ---------- SHIFT EDITOR ----------
 function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
     if (!isManagerOrAssistant()) return showToast('Only managers can edit shifts');
     editingEmpId = empId; editingDayIdx = dayIdx; editingShiftRowId = shiftIdx; editingGroupKey = groupKey || 'foh';
@@ -1117,7 +1110,7 @@ function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
     if (shifts.length > 1) {
         listEl.style.display = 'block';
         listEl.innerHTML = `<h4>Shifts on this day (${shifts.length})</h4>` +
-            shifts.map((s, i) => `<div class="shift-list-item"><span>${formatTime(s.start)}–${formatTime(s.end)} · ${esc(s.position)} · ${s.hours}h${s.lunch?' 🍽':''}</span>${i !== shiftIdx ? `<button data-edit-idx="${i}">Edit</button>` : '<em style="color:#7c9188;font-size:.65rem;">editing</em>'}</div>`).join('');
+            shifts.map((s, i) => `<div class="shift-list-item"><span>${formatTime(s.start)}–${formatTime(s.end)} · ${esc(s.position)} · ${s.hours}h${s.lunch?' (lunch)':''}</span>${i !== shiftIdx ? `<button data-edit-idx="${i}">Edit</button>` : '<em style="color:#7c9188;font-size:.65rem;">editing</em>'}</div>`).join('');
         listEl.querySelectorAll('[data-edit-idx]').forEach(b => {
             b.addEventListener('click', () => openShiftEditor(empId, dayIdx, +b.dataset.editIdx, groupKey));
         });
@@ -1189,12 +1182,7 @@ async function approveAllChanges() {
         const days = pending.shifts[emp.id] || emp.shifts;
         days.forEach((dayArr, i) => {
             (dayArr || []).forEach(s => {
-                if (s) rows.push({
-                    user_id: emp.id,
-                    shift_date: ymd(addDays(weekStartDate, i)),
-                    start_time: s.start, end_time: s.end, position: s.position,
-                    hours: s.hours
-                });
+                if (s) rows.push({ user_id: emp.id, shift_date: ymd(addDays(weekStartDate, i)), start_time: s.start, end_time: s.end, position: s.position, hours: s.hours });
             });
         });
     });
@@ -1204,7 +1192,7 @@ async function approveAllChanges() {
     pendingWeeks.delete(key);
     await loadWeekShifts();
     renderSchedule();
-    broadcastNotify({ email: true, sms: false, subject: 'Schedule updated', message: `✅ The schedule for the week of ${formatDateShort(weekStartDate)} was updated. Log in to see your shifts.` });
+    broadcastNotify({ email: true, sms: false, subject: 'Schedule updated', message: `The schedule for the week of ${formatDateShort(weekStartDate)} was updated. Log in to see your shifts.` });
 }
 function discardAllChanges() {
     if (!isManagerOrAssistant()) return;
@@ -1220,11 +1208,10 @@ async function copyToNextWeek() {
     weekStartDate = next;
     await loadWeekShifts();
     pendingWeeks.set(weekKey(next), { shifts });
-    renderSchedule(); showToast('📋 Schedule copied to next week as pending. Approve to publish.');
+    renderSchedule(); showToast('Schedule copied to next week as pending. Approve to publish.');
 }
 async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
-// ---------- TIME OFF ----------
 function openTimeoffPopup() {
     const s = ymd(addDays(today, 7));
     $('timeoffStartInput').value = s; $('timeoffEndInput').value = s; $('timeoffReasonInput').value = '';
@@ -1244,35 +1231,32 @@ async function submitTimeoff() {
     const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
     if (daysNotice < 14) {
         const reason = 'Requested with less than 2 weeks notice — auto-denied. You must find your own coverage.';
-        const { error } = await sb.from('timeoff').insert({
-            user_id: currentUser.id, start_date: a, end_date: b,
-            reason: $('timeoffReasonInput').value.trim() || null,
-            status: 'denied', denied_reason: reason
-        });
+        const { error } = await sb.from('timeoff').insert({ user_id: currentUser.id, start_date: a, end_date: b, reason: $('timeoffReasonInput').value.trim() || null, status: 'denied', denied_reason: reason });
         closeTimeoffPopup();
         if (error) return showToast('Could not save denial: ' + error.message, 'denied');
-        showToast("❌ Denied — less than 2 weeks' notice. You must find your own coverage.", 'denied');
+        showToast("Denied — less than 2 weeks' notice. You must find your own coverage.", 'denied');
         await loadTimeoff(); renderCalendar();
         return;
     }
-    const { data, error } = await sb.from('timeoff').insert({
-        user_id: currentUser.id, start_date: a, end_date: b,
-        reason: $('timeoffReasonInput').value.trim() || null, status: 'pending'
-    }).select().single();
+    const { data, error } = await sb.from('timeoff').insert({ user_id: currentUser.id, start_date: a, end_date: b, reason: $('timeoffReasonInput').value.trim() || null, status: 'pending' }).select().single();
     if (error) return showToast('Could not send request: ' + error.message, 'denied');
     closeTimeoffPopup();
-    showToast(`📩 Time-off request sent (${formatDateShort(parseYmd(a))} – ${formatDateShort(parseYmd(b))})`);
+    showToast(`Time-off request sent (${formatDateShort(parseYmd(a))} – ${formatDateShort(parseYmd(b))})`);
     await loadTimeoff(); renderCalendar();
     api({ action: 'timeoff_submitted', id: data.id });
 }
 function renderTimeoffRequestsPanel() {
     if (!isManagerOrAssistant()) return;
+    const oneDayAgo = new Date(Date.now() - 24*60*60*1000);
     const pending = timeoffRequests.filter(r => r.status === 'pending');
+    const recentDenied = timeoffRequests.filter(r => r.status === 'denied' && r.requestedAt > oneDayAgo);
+    const all = [...pending, ...recentDenied];
     $('timeoffCountBadge').innerText = `${pending.length} pending`;
-    if (!pending.length) { $('timeoffRequestsList').innerHTML = '<div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div>'; return; }
-    $('timeoffRequestsList').innerHTML = [...pending].sort((a, b) => a.start - b.start).map(req => {
+    if (!all.length) { $('timeoffRequestsList').innerHTML = '<div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div>'; return; }
+    $('timeoffRequestsList').innerHTML = [...all].sort((a, b) => a.start - b.start).map(req => {
         const urgent = Math.round((req.start - today) / 864e5) < 14;
-        return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${urgent ? '<span class="urgent-tag">⚠️ Less than 2 weeks away</span>' : ''}</div><div class="request-actions"><button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button></div></div>`;
+        const isDenied = req.status === 'denied';
+        return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${isDenied ? '<span class="urgent-tag" style="background:#f8dede;color:#a1411c;">Already denied (too late)</span>' : (urgent ? '<span class="urgent-tag">Less than 2 weeks away</span>' : '')}</div><div class="request-actions">${isDenied ? '<em style="color:#a1411c;font-size:.7rem;">Denied</em>' : `<button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button>`}</div></div>`;
     }).join('');
 }
 window.decideTimeoff = async function (id, status) {
@@ -1281,20 +1265,16 @@ window.decideTimeoff = async function (id, status) {
     if (error) return showToast('Could not update: ' + error.message, 'denied');
     await loadTimeoff(); renderTimeoffRequestsPanel(); renderCalendar();
     const word = status === 'approved' ? 'APPROVED' : 'DENIED', range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
-    showToast(`${status === 'approved' ? '✅' : '❌'} Time-off ${status} for ${req.empName} (${range})`, status === 'approved' ? '' : 'denied');
+    showToast(`${status === 'approved' ? '' : ''}Time-off ${status} for ${req.empName} (${range})`, status === 'approved' ? '' : 'denied');
     api({ action: 'notify', userId: req.empId, subject: `Your time-off request was ${status}`, message: `Your time-off request for ${range} has been ${word}.` });
     api({ action: 'sms', userId: req.empId, message: `Your time-off request for ${range} has been ${word}.` });
 };
 
-// ---------- EMPLOYEE ROLES (FOH / BOH) + PHONE ----------
 function renderEmployeeRolesPanel() {
     if (!isManagerOrAssistant()) return;
     const el = $('employeeRolesList');
     if (!el) return;
-    if (!employees.length) {
-        el.innerHTML = '<div class="empty-state"><i class="fas fa-users"></i> No employees loaded</div>';
-        return;
-    }
+    if (!employees.length) { el.innerHTML = '<div class="empty-state"><i class="fas fa-users"></i> No employees loaded</div>'; return; }
     const list = [...employees].sort((a, b) => a.name.localeCompare(b.name));
     el.innerHTML = list.map(emp => {
         const types = emp.types || [];
@@ -1311,33 +1291,18 @@ function renderEmployeeRolesPanel() {
             </div>
         </div>`;
     }).join('');
-
     el.querySelectorAll('.role-row').forEach(row => {
         row.querySelectorAll('input[type="checkbox"]').forEach(cb => {
             cb.addEventListener('change', async () => {
                 const empId = row.dataset.emp;
-                const types = [...row.querySelectorAll('input[type="checkbox"]')]
-                    .filter(x => x.checked).map(x => x.dataset.type);
-                if (!types.length) {
-                    showToast('Employee must have at least one role (FOH or BOH)', 'denied');
-                    cb.checked = true;
-                    return;
-                }
-                const { error } = await sb.from('profiles')
-                    .update({ types, type: types[0] }).eq('id', empId);
-                if (error) {
-                    showToast('Could not update roles: ' + error.message, 'denied');
-                    cb.checked = !cb.checked;
-                    return;
-                }
-                await loadEmployees();
-                renderSchedule();
-                renderEmployeeRolesPanel();
-                showToast('✅ Roles updated');
+                const types = [...row.querySelectorAll('input[type="checkbox"]')].filter(x => x.checked).map(x => x.dataset.type);
+                if (!types.length) { showToast('Employee must have at least one role (FOH or BOH)', 'denied'); cb.checked = true; return; }
+                const { error } = await sb.from('profiles').update({ types, type: types[0] }).eq('id', empId);
+                if (error) { showToast('Could not update roles: ' + error.message, 'denied'); cb.checked = !cb.checked; return; }
+                await loadEmployees(); renderSchedule(); renderEmployeeRolesPanel(); showToast('Roles updated');
             });
         });
     });
-
     el.querySelectorAll('[data-save-phone]').forEach(btn => {
         btn.addEventListener('click', async () => {
             const empId = btn.dataset.savePhone;
@@ -1347,12 +1312,11 @@ function renderEmployeeRolesPanel() {
             if (error) return showToast('Could not save phone: ' + error.message, 'denied');
             const emp = employees.find(e => e.id === empId);
             if (emp) emp.phone = phone;
-            showToast('✅ Phone saved');
+            showToast('Phone saved');
         });
     });
 }
 
-// ---------- INVITES ----------
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
     const email = $('inviteEmailInput').value.trim(), role = $('inviteRoleSelect').value;
@@ -1360,12 +1324,11 @@ async function sendInvite() {
     const r = await api({ action: 'invite', email, role });
     if (!r) return;
     $('inviteEmailInput').value = '';
-    showToast(`✉️ Invitation emailed to ${email}. Set their name, type and job in Supabase > profiles.`);
+    showToast(`Invitation emailed to ${email}. Set their name, type and job in Supabase > profiles.`);
 }
-function copyInviteLink() { navigator.clipboard?.writeText($('inviteLinkText').innerText).catch(() => {}); showToast('📋 Invite link copied to clipboard'); }
-function copyGeneralLink() { navigator.clipboard?.writeText($('generalInviteLink').innerText).catch(() => {}); showToast('📋 Login link copied'); }
+function copyInviteLink() { navigator.clipboard?.writeText($('inviteLinkText').innerText).catch(() => {}); showToast('Invite link copied to clipboard'); }
+function copyGeneralLink() { navigator.clipboard?.writeText($('generalInviteLink').innerText).catch(() => {}); showToast('Login link copied'); }
 
-// ---------- BROADCAST (EMAIL + SMS) ----------
 function openBroadcastPopup(prefill) {
     if (!isManagerOrAssistant()) return showToast('Only managers can send messages');
     $('broadcastTitle').innerText = prefill?.title || 'Send message';
@@ -1392,7 +1355,6 @@ async function sendBroadcast() {
     await broadcastNotify({ email, sms, subject, message });
 }
 
-// ---------- NOTIFICATION SETTINGS (INDIVIDUAL) ----------
 function openNotifSettings() {
     if (!currentUser) return;
     const prefs = currentUser.notifPrefs || { email: true, sms: false };
@@ -1409,40 +1371,32 @@ async function saveNotifSettings() {
     const email = $('prefEmailChk').checked;
     const sms = $('prefSmsChk').checked;
     if (!email && !sms) return showToast('You must pick at least one channel (Email or Text)', 'denied');
-    
     const prefs = { email, sms };
     const { error } = await sb.from('profiles').update({ notification_prefs: prefs }).eq('id', currentUser.id);
     if (error) return showToast('Could not save preferences: ' + error.message, 'denied');
-    
     currentUser.notifPrefs = prefs;
     closeNotifSettings();
-    showToast('✅ Notification preferences saved');
+    showToast('Notification preferences saved');
 }
 
-// ---------- INIT ----------
 async function initApp() {
     $('generalInviteLink').innerText = location.origin + location.pathname;
     await loadEmployees();
     await Promise.all([
-        loadWeekShifts(),
-        loadEvents(),
-        loadTimeoff(),
+        loadWeekShifts(), loadEvents(), loadTimeoff(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
     applyRoleUI(); renderCalendar(); renderSchedule();
 }
 
-// ---------- LISTENERS ----------
 $('manualNotifyBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Email team', email: true, sms: false }));
 $('manualSmsBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Text team', email: false, sms: true }));
 $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
 $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
-
-// NOTIF SETTINGS LISTENERS
 $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('cancelNotifSettingsBtn').addEventListener('click', closeNotifSettings);
 $('saveNotifSettingsBtn').addEventListener('click', saveNotifSettings);
-
+$('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
 $('prevMonthBtn').addEventListener('click', () => { if (currentMonth === 0) { currentMonth = 11; currentYear--; } else currentMonth--; renderCalendar(); });
 $('nextMonthBtn').addEventListener('click', () => { if (currentMonth === 11) { currentMonth = 0; currentYear++; } else currentMonth++; renderCalendar(); });
 $('prevWeekBtn').addEventListener('click', () => goWeek(-7));
@@ -1462,7 +1416,7 @@ $('saveEventBtn').addEventListener('click', saveEvent);
 $('sendInviteBtn').addEventListener('click', sendInvite);
 $('copyInviteLinkBtn').addEventListener('click', copyInviteLink);
 $('copyGeneralLinkBtn').addEventListener('click', copyGeneralLink);
-$('popupOverlay').addEventListener('click', () => { closeShiftEditor(); closeEventEditor(); closeTimeoffPopup(); closeBroadcastPopup(); closeNotifSettings(); });
+$('popupOverlay').addEventListener('click', () => { closeShiftEditor(); closeEventEditor(); closeTimeoffPopup(); closeBroadcastPopup(); closeNotifSettings(); closeTimeoffListPopup(); });
 </script>
 </body>
 </html>
