@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.0/dist/umd/supabase.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Arveit Schedules</title>
@@ -532,12 +532,14 @@
 <script>
 const SUPABASE_URL = 'https://tgkwfhlcaqymdryvhyhn.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_10p-M7cbSE1GFNg2-WziKg_6_Us-mtU';
+
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: {
         experimental: { passkey: true },
-        // Force Supabase to detect invite / recovery tokens in the URL hash
         detectSessionInUrl: true,
-        flowType: 'pkce'
+        flowType: 'pkce',
+        persistSession: true,
+        autoRefreshToken: true
     }
 });
 
@@ -549,7 +551,6 @@ const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); retu
 const mondayOf = d => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -((d.getDay()+6)%7));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-const POSITION_GROUP = { 'Server':'foh', 'Host':'foh', 'Chef':'boh', 'Line Cook':'boh' };
 function groupForPosition(pos) {
     const p = String(pos || '').toLowerCase();
     if (p === 'server' || p === 'host') return 'foh';
@@ -603,15 +604,10 @@ function timeoffOccursOn(req, date) {
 
 async function api(body) {
     try {
-        const { data: { session } } = await sb.auth.getSession();
-        if (!session) {
-            showToast('You need to log in first', 'denied');
-            return null;
-        }
-        const { data, error } = await sb.functions.invoke('send-email', {
-            body,
-            headers: { Authorization: `Bearer ${session.access_token}` },
-        });
+        // functions.invoke() automatically attaches the current session token.
+        // Avoid calling getSession() here — it creates lock contention with
+        // onAuthStateChange and triggers "lock was stolen" warnings.
+        const { data, error } = await sb.functions.invoke('send-email', { body });
         if (error) {
             const text = await error.context?.text?.();
             showToast('Server error: ' + (text || error.message), 'denied');
@@ -633,18 +629,7 @@ async function broadcastNotify({ email, sms, subject, message }) {
     }
 }
 
-/* ---------------------------------------------------------------
-   AUTH FLOW
-   ---------------------------------------------------------------
-   - Invite link:   <app>#access_token=...&type=invite
-   - Reset link:    <app>#access_token=...&type=recovery
-   Both must land on the "set password" form, NOT the login form
-   and NOT the app. Supabase fires:
-     type=invite   -> 'SIGNED_IN'
-     type=recovery -> 'PASSWORD_RECOVERY'
-   We also handle the case where onAuthStateChange fires before the
-   URL hash is parsed by Supabase (race on initial page load).
-   --------------------------------------------------------------- */
+/* ---------------- AUTH FLOW ---------------- */
 
 function detectAuthFlowInUrl() {
     const hash = window.location.hash || '';
@@ -673,9 +658,17 @@ function showLoginForm() {
 
 async function handleSignedIn(session) {
     if (currentUser && currentUser.id === session.user.id) return;
-    const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).single();
-    if (error || !p) {
-        loginMsg('No staff profile found for this account. Ask your manager.');
+    const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
+    if (error) {
+        loginMsg('Could not load your profile: ' + error.message);
+        await sb.auth.signOut();
+        showLoginForm();
+        return;
+    }
+    if (!p) {
+        // Auth user exists but no profile row. This is what causes "user not found"
+        // symptoms after an invite that didn't upsert the profile.
+        loginMsg('Your account has no staff profile yet. Ask your manager to send you an invite.');
         await sb.auth.signOut();
         showLoginForm();
         return;
@@ -691,16 +684,12 @@ async function handleSignedIn(session) {
     initApp();
 }
 
-sb.auth.onAuthStateChange(async (event, session) => {
-    // 1) Recovery link (forgot password)
+async function handleAuthChange(event, session) {
     if (event === 'PASSWORD_RECOVERY') {
         showPasswordSetForm('Please set a new password.');
-        // Strip token from URL so a refresh doesn't re-trigger
         history.replaceState(null, '', location.pathname);
         return;
     }
-
-    // 2) Invite link arrives as SIGNED_IN with type=invite in the hash
     if (event === 'SIGNED_IN' && session) {
         const flowType = detectAuthFlowInUrl();
         if (flowType === 'invite' || flowType === 'recovery') {
@@ -716,16 +705,14 @@ sb.auth.onAuthStateChange(async (event, session) => {
         await handleSignedIn(session);
         return;
     }
-
     if (event === 'SIGNED_OUT') {
         currentUser = null;
         showLoginForm();
     }
-});
+}
 
-// Initial bootstrap. Supabase's client parses the URL hash synchronously
-// on first construction, but the session event can arrive a tick later.
-// We check the hash first, then fall back to a session check.
+// BOOT: resolve initial session FIRST, then register the listener.
+// This avoids the lock-steal race between getSession() and onAuthStateChange.
 (async () => {
     const flowType = detectAuthFlowInUrl();
     if (flowType) {
@@ -734,24 +721,45 @@ sb.auth.onAuthStateChange(async (event, session) => {
                 ? 'Welcome! Please set a password for your account.'
                 : 'Please set a new password.'
         );
-        // Don't strip the hash yet — Supabase still needs to exchange the token.
-        // It will be stripped once the user saves the password.
+        sb.auth.onAuthStateChange(handleAuthChange);
         return;
     }
+
     const { data: { session } } = await sb.auth.getSession();
     if (session) {
         await handleSignedIn(session);
     } else {
         showLoginForm();
     }
+
+    // Register listener AFTER the initial session is resolved
+    sb.auth.onAuthStateChange(handleAuthChange);
 })();
 
 $('loginBtn').addEventListener('click', async () => {
     loginMsg('');
-    const { error } = await sb.auth.signInWithPassword({ email: $('loginEmail').value.trim(), password: $('loginPassword').value });
-    if (error) loginMsg('Incorrect email or password.');
+    const email = $('loginEmail').value.trim();
+    const password = $('loginPassword').value;
+    if (!email || !password) return loginMsg('Enter your email and password.');
+
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+
+    if (error) {
+        // Give a clearer message for the common "user not found" case
+        if (/invalid login credentials/i.test(error.message)) {
+            loginMsg('Incorrect email or password. If you were just invited, check your email for the invite link and set a password first.');
+        } else {
+            loginMsg(error.message);
+        }
+        return;
+    }
+
+    if (data?.session) {
+        await handleSignedIn(data.session);
+    }
 });
 $('loginPassword').addEventListener('keypress', e => { if (e.key === 'Enter') $('loginBtn').click(); });
+
 $('passkeyLoginBtn').addEventListener('click', async () => {
     loginMsg('');
     try {
@@ -759,6 +767,7 @@ $('passkeyLoginBtn').addEventListener('click', async () => {
         if (error) loginMsg('Face ID login failed: ' + error.message);
     } catch (err) { loginMsg('Passkey error: ' + err.message); }
 });
+
 $('forgotBtn').addEventListener('click', async e => {
     e.preventDefault();
     const email = $('loginEmail').value.trim();
@@ -774,13 +783,6 @@ $('savePwBtn').addEventListener('click', async () => {
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
     if (a !== b) return loginMsg('Passwords do not match.');
 
-    // Supabase needs the session from the invite/recovery token before
-    // updateUser can apply. getSession() reads the current (hydrated) session.
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) {
-        return loginMsg('Session expired. Please use the email link again.');
-    }
-
     const { error } = await sb.auth.updateUser({ password: a });
     if (error) return loginMsg(error.message);
 
@@ -788,15 +790,15 @@ $('savePwBtn').addEventListener('click', async () => {
     history.replaceState(null, '', location.pathname);
     loginMsg('');
 
-    const { data: fresh } = await sb.auth.getSession();
-    if (fresh.session) await handleSignedIn(fresh.session);
+    const { data } = await sb.auth.getSession();
+    if (data.session) await handleSignedIn(data.session);
 });
 
 $('passkeyRegisterBtn').addEventListener('click', async () => {
     try {
         const { error } = await sb.auth.registerPasskey();
         if (error) return showToast('Failed to register Face ID: ' + error.message, 'denied');
-        showToast('Face ID registered successfully! You can now use it to sign in.', 'success');
+        showToast('Face ID registered successfully!', 'success');
         $('passkeyRegisterBtn').style.display = 'none';
     } catch (err) {
         showToast('Face ID registration error: ' + err.message, 'denied');
@@ -805,9 +807,7 @@ $('passkeyRegisterBtn').addEventListener('click', async () => {
 
 $('logoutBtn').addEventListener('click', () => sb.auth.signOut());
 
-/* ---------------------------------------------------------------
-   DATA LOADERS
-   --------------------------------------------------------------- */
+/* ---------------- DATA LOADERS ---------------- */
 
 async function loadEmployees() {
     const { data, error } = await sb.from('profiles').select('*').eq('active', true).order('name');
@@ -1426,16 +1426,6 @@ function renderEmployeeRolesPanel() {
     });
 }
 
-/* ---------------------------------------------------------------
-   INVITE
-   Calls the 'send-email' edge function with action: 'invite'.
-   That function MUST use the service-role key to call
-   supabase.auth.admin.inviteUserByEmail(), which:
-     - creates the auth user
-     - sends the invite email with a #type=invite link
-     - redirects to your app, where onAuthStateChange shows the
-       "set password" form
-   --------------------------------------------------------------- */
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
     const email = $('inviteEmailInput').value.trim(), role = $('inviteRoleSelect').value;
