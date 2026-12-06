@@ -253,6 +253,8 @@
 <div class="login-screen" id="loginScreen">
     <div class="login-box">
         <h2>🌿 Arveit Schedules</h2>
+
+        <!-- LOGIN FORM -->
         <div id="loginForm">
             <p>Sign in to view your schedule and team calendar.</p>
             <label for="loginEmail">Email</label>
@@ -264,7 +266,21 @@
                 <i class="fas fa-fingerprint"></i> Login with Face ID / Touch ID
             </button>
             <div class="login-hint"><a href="#" id="forgotBtn" style="color:#1e4a3b;font-weight:600;">Forgot password?</a></div>
+            <div class="login-hint"><a href="#" id="showInviteOtpBtn" style="color:#1e4a3b;font-weight:600;">Have an invite code?</a></div>
         </div>
+
+        <!-- INVITE OTP FORM -->
+        <div id="inviteOtpForm" style="display:none;">
+            <p>Enter the 6-digit code from your invite email to set up your account.</p>
+            <label for="inviteOtpEmail">Email</label>
+            <input type="email" id="inviteOtpEmail" placeholder="you@company.com" autocomplete="email">
+            <label for="inviteOtpCode">Invite code</label>
+            <input type="text" id="inviteOtpCode" placeholder="123456" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+            <button class="login-btn" id="verifyInviteCodeBtn"><i class="fas fa-check"></i> Verify code</button>
+            <div class="login-hint"><a href="#" id="backToLoginFromOtp" style="color:#1e4a3b;font-weight:600;">Back to login</a></div>
+        </div>
+
+        <!-- PASSWORD SET FORM -->
         <div id="resetForm" style="display:none;">
             <p id="resetFormTitle">Choose a new password (at least 8 characters).</p>
             <label for="newPw">New password</label>
@@ -273,6 +289,7 @@
             <input type="password" id="newPw2" autocomplete="new-password">
             <button class="login-btn" id="savePwBtn">Save password</button>
         </div>
+
         <div class="login-hint" id="loginMsg" style="color:#a1411c;"></div>
     </div>
 </div>
@@ -419,10 +436,6 @@
                 <button class="btn-small btn-invite" id="sendInviteBtn" style="width:100%;justify-content:center;">
                     <i class="fas fa-paper-plane"></i> Send invite
                 </button>
-            </div>
-            <div class="invite-link-box" id="inviteLinkBox" style="display:none;">
-                <span class="link-text" id="inviteLinkText"></span>
-                <button class="copy-btn" id="copyInviteLinkBtn"><i class="fas fa-copy"></i> Copy</button>
             </div>
         </div>
 
@@ -673,8 +686,19 @@ function showPasswordSetForm(title) {
     forcePasswordSet = true;
     $('loginScreen').classList.remove('hidden');
     $('loginForm').style.display = 'none';
+    $('inviteOtpForm').style.display = 'none';
     $('resetForm').style.display = 'block';
     if (title) $('resetFormTitle').innerText = title;
+    loginMsg('');
+}
+
+function showInviteOtpForm() {
+    forcePasswordSet = true;
+    $('loginScreen').classList.remove('hidden');
+    $('loginForm').style.display = 'none';
+    $('resetForm').style.display = 'none';
+    $('inviteOtpForm').style.display = 'block';
+    $('inviteOtpCode').value = '';
     loginMsg('');
 }
 
@@ -684,6 +708,7 @@ function showLoginForm() {
     $('loginScreen').classList.remove('hidden');
     $('loginForm').style.display = 'block';
     $('resetForm').style.display = 'none';
+    $('inviteOtpForm').style.display = 'none';
 }
 
 async function handleSignedIn(session) {
@@ -737,16 +762,6 @@ async function handleAuthChange(event, session) {
         return;
     }
     if (event === 'SIGNED_IN' && session) {
-        const flowType = detectAuthFlowInUrl();
-        if (flowType === 'invite' || flowType === 'recovery') {
-            showPasswordSetForm(
-                flowType === 'invite'
-                    ? 'Welcome! Please set a password for your account.'
-                    : 'Please set a new password.'
-            );
-            history.replaceState(null, '', location.pathname);
-            return;
-        }
         if (forcePasswordSet) return;
         await handleSignedIn(session);
         return;
@@ -759,12 +774,13 @@ async function handleAuthChange(event, session) {
 
 (async () => {
     const flowType = detectAuthFlowInUrl();
-    if (flowType) {
-        showPasswordSetForm(
-            flowType === 'invite'
-                ? 'Welcome! Please set a password for your account.'
-                : 'Please set a new password.'
-        );
+    if (flowType === 'invite') {
+        showInviteOtpForm();
+        sb.auth.onAuthStateChange(handleAuthChange);
+        return;
+    }
+    if (flowType === 'recovery') {
+        showPasswordSetForm('Please set a new password.');
         sb.auth.onAuthStateChange(handleAuthChange);
         return;
     }
@@ -789,7 +805,7 @@ $('loginBtn').addEventListener('click', async () => {
 
     if (error) {
         if (/invalid login credentials/i.test(error.message)) {
-            loginMsg('Incorrect email or password. If you were just invited, open the invite email first and set a password.');
+            loginMsg('Incorrect email or password. If you were just invited, click "Have an invite code?" above.');
         } else {
             loginMsg(error.message);
         }
@@ -820,13 +836,52 @@ $('forgotBtn').addEventListener('click', async e => {
     loginMsg(error ? error.message : 'If that email has an account, a reset link is on its way.');
 });
 
+// ---- Invite OTP verification ----
+$('verifyInviteCodeBtn').addEventListener('click', async () => {
+    loginMsg('');
+    const email = $('inviteOtpEmail').value.trim();
+    const token = $('inviteOtpCode').value.trim();
+
+    if (!email) return loginMsg('Enter the email you were invited with.');
+    if (!token || token.length !== 6) return loginMsg('Enter the 6-digit code from your email.');
+
+    const { data, error } = await sb.auth.verifyOtp({
+        email,
+        token,
+        type: 'invite'
+    });
+
+    if (error) {
+        loginMsg('Invalid or expired code. Check your email or ask your manager to resend the invite.');
+        return;
+    }
+
+    if (data?.session) {
+        forcePasswordSet = true;
+        showPasswordSetForm('Welcome! Set a password for your account.');
+        $('newPw').value = '';
+        $('newPw2').value = '';
+    }
+});
+
+$('backToLoginFromOtp').addEventListener('click', (e) => {
+    e.preventDefault();
+    showLoginForm();
+});
+
+$('showInviteOtpBtn').addEventListener('click', (e) => {
+    e.preventDefault();
+    showInviteOtpForm();
+});
+
+// ---- Save password (works for both invite and recovery) ----
 $('savePwBtn').addEventListener('click', async () => {
     const a = $('newPw').value, b = $('newPw2').value;
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
     if (a !== b) return loginMsg('Passwords do not match.');
 
     const { data: { session } } = await sb.auth.getSession();
-    if (!session) return loginMsg('Session expired. Please use the email link again.');
+    if (!session) return loginMsg('Session expired. Please enter your invite code again.');
 
     const { error } = await sb.auth.updateUser({ password: a });
     if (error) return loginMsg(error.message);
@@ -1563,13 +1618,12 @@ async function sendInvite() {
         $('inviteLastNameInput').value = '';
         $('inviteEmailInput').value = '';
         $('invitePhoneInput').value = '';
-        showToast(`Invite sent to ${name} (${email}) as ${job}`, 'success');
+        showToast(`Invite sent to ${name} (${email}) as ${job}. They'll get a 6-digit code by email.`, 'success');
     } else {
         console.error('Invite response:', r);
         showToast('Invite failed: ' + (r?.error || 'unknown error'), 'denied');
     }
 }
-function copyInviteLink() { navigator.clipboard?.writeText($('inviteLinkText').innerText).catch(() => {}); showToast('Invite link copied to clipboard'); }
 
 function openBroadcastPopup(prefill) {
     if (!isManagerOrAssistant()) return showToast('Only managers can send messages');
@@ -1655,7 +1709,6 @@ $('deleteShiftBtn').addEventListener('click', deleteShift);
 $('cancelEventBtn').addEventListener('click', closeEventEditor);
 $('saveEventBtn').addEventListener('click', saveEvent);
 $('sendInviteBtn').addEventListener('click', sendInvite);
-$('copyInviteLinkBtn').addEventListener('click', copyInviteLink);
 $('popupOverlay').addEventListener('click', () => { closeShiftEditor(); closeEventEditor(); closeTimeoffPopup(); closeBroadcastPopup(); closeNotifSettings(); closeTimeoffListPopup(); });
 </script>
 </body>
