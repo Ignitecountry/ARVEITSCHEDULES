@@ -540,12 +540,12 @@
     <input type="time" id="shiftEnd" value="17:00">
     <label>Position</label>
     <select id="shiftPosition">
-        <option value="Chef">Chef</option>
-        <option value="Line Cook">Line Cook</option>
         <option value="Cook">Cook</option>
+        <option value="Line Cook">Line Cook</option>
+        <option value="Line Cook/Cook">Line Cook/Cook</option>
         <option value="Server">Server</option>
-        <option value="Host">Host</option>
-        <option value="Cook/Server">Cook/Server</option>
+        <option value="Server/Prep">Server/Prep</option>
+        <option value="Prep Cook">Prep Cookr</option>
     </select>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelShiftBtn">Cancel</button>
@@ -671,10 +671,10 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 
 function groupForPosition(pos) {
     const p = String(pos || '').toLowerCase();
-    if (p === 'server' || p === 'host' || p === 'cook/server') return 'foh';
-    if (p === 'chef' || p === 'line cook' || p === 'cook') return 'boh';
+    if (p === 'server' || p === 'Server/Prep') return 'foh';
+    if (p === 'Cook' || p === 'Prep cook' || p === 'Line cook' || p === 'Line Cook/Cook') return 'boh';
     return 'foh';
-}
+}  
 function jobTitleFromTypes(types) {
     const hasFoh = types.includes('foh');
     const hasBoh = types.includes('boh');
@@ -686,9 +686,9 @@ function jobTitleFromTypes(types) {
 function positionOptionsForTypes(types) {
     const hasFoh = types.includes('foh');
     const hasBoh = types.includes('boh');
-    if (hasFoh && hasBoh) return ['Cook/Server', 'Server', 'Host', 'Cook', 'Line Cook', 'Chef'];
-    if (hasBoh) return ['Cook', 'Line Cook', 'Chef'];
-    return ['Server', 'Host'];
+    if (hasFoh && hasBoh) return ['Cook', 'Server', 'Server/Prep', 'Prep Cook', 'Line Cook', 'Line Cook/Cook'];
+    if (hasBoh) return ['Cook', 'Line Cook', 'Cook', 'Line Cook/Cook', 'Prep Cook'];
+    return ['Server', 'Server/Prep'];
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null;
