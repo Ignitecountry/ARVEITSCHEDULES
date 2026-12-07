@@ -246,6 +246,91 @@
             .employee-timeoff-bar .info { font-size:.75rem; }
         }
         @media (max-width:380px) { .brand h1 { font-size:1.15rem; } .shifts-table { min-width:560px; } .cal-day-name { font-size:.5rem; } }
+        /* ---- Daily server assignments (add-on) ---- */
+        .daily-server-square {
+            position: absolute;
+            bottom: 3px;
+            right: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 3px;
+            background: #444;
+            border: none;
+            cursor: pointer;
+            z-index: 3;
+            padding: 0;
+            transition: background .15s;
+        }
+        .daily-server-square:hover { background: #222; }
+        .daily-server-square.filled { background: #000; }
+        .daily-server-square i {
+            color: #fff;
+            font-size: 9px;
+            line-height: 16px;
+            display: block;
+            text-align: center;
+        }
+        .daily-server-popup {
+            background: #fff;
+            border-radius: 20px;
+            box-shadow: 0 12px 30px rgba(0,40,20,.2);
+            padding: 20px;
+            border: 1px solid #d0e2d9;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%,-50%);
+            z-index: 1000;
+            width: calc(100% - 32px);
+            max-width: 420px;
+            display: none;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+        .daily-server-popup.active { display: block; }
+        .daily-server-popup h3 { margin-bottom: 16px; color: #1e4a3b; font-size: 1.05rem; }
+        .daily-server-section {
+            margin-bottom: 14px;
+            padding: 10px;
+            background: #f4f9f6;
+            border-radius: 10px;
+            border: 1px solid #d0e2d9;
+        }
+        .daily-server-section h4 {
+            font-size: .85rem;
+            color: #1e4a3b;
+            margin-bottom: 8px;
+            text-transform: capitalize;
+        }
+        .daily-server-field { margin-bottom: 8px; }
+        .daily-server-field label {
+            display: block;
+            font-size: .72rem;
+            color: #4b6b5e;
+            margin-bottom: 2px;
+        }
+        .daily-server-field .label-edit {
+            width: 100%;
+            padding: 4px 8px;
+            border: 1px solid #d0dfd7;
+            border-radius: 6px;
+            font-size: .72rem;
+            color: #1e4a3b;
+            background: #fff;
+            margin-bottom: 3px;
+        }
+        .daily-server-field .label-edit:disabled {
+            background: #eef4f0;
+            color: #4b6b5e;
+        }
+        .daily-server-field select {
+            width: 100%;
+            padding: 5px 8px;
+            border: 1px solid #d0dfd7;
+            border-radius: 6px;
+            font-size: .75rem;
+            background: #fff;
+        }
     </style>
 </head>
 <body>
@@ -253,8 +338,6 @@
 <div class="login-screen" id="loginScreen">
     <div class="login-box">
         <h2>🌿 Arveit Schedules</h2>
-
-        <!-- LOGIN FORM -->
         <div id="loginForm">
             <p>Sign in to view your schedule and team calendar.</p>
             <label for="loginEmail">Email</label>
@@ -268,8 +351,6 @@
             <div class="login-hint"><a href="#" id="forgotBtn" style="color:#1e4a3b;font-weight:600;">Forgot password?</a></div>
             <div class="login-hint"><a href="#" id="showInviteOtpBtn" style="color:#1e4a3b;font-weight:600;">Have an invite code?</a></div>
         </div>
-
-        <!-- INVITE OTP FORM -->
         <div id="inviteOtpForm" style="display:none;">
             <p>Enter the code from your invite email to set up your account.</p>
             <label for="inviteOtpEmail">Email</label>
@@ -279,8 +360,6 @@
             <button class="login-btn" id="verifyInviteCodeBtn"><i class="fas fa-check"></i> Verify code</button>
             <div class="login-hint"><a href="#" id="backToLoginFromOtp" style="color:#1e4a3b;font-weight:600;">Back to login</a></div>
         </div>
-
-        <!-- PASSWORD SET FORM -->
         <div id="resetForm" style="display:none;">
             <p id="resetFormTitle">Choose a new password (at least 8 characters).</p>
             <label for="newPw">New password</label>
@@ -289,7 +368,6 @@
             <input type="password" id="newPw2" autocomplete="new-password">
             <button class="login-btn" id="savePwBtn">Save password</button>
         </div>
-
         <div class="login-hint" id="loginMsg" style="color:#a1411c;"></div>
     </div>
 </div>
@@ -556,6 +634,17 @@
     </div>
 </div>
 
+<!-- NEW: Daily server assignment popup -->
+<div class="daily-server-popup" id="dailyServerPopup">
+    <h3><i class="fas fa-clipboard-list"></i> Daily server assignments</h3>
+    <p id="dailyServerDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
+    <div id="dailyServerSections"></div>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelDailyServerBtn">Cancel</button>
+        <button class="btn-small" id="saveDailyServerBtn">Save</button>
+    </div>
+</div>
+
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
@@ -604,6 +693,8 @@ function positionOptionsForTypes(types) {
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null;
 let forcePasswordSet = false;
+let dailyServerCache = {};
+let currentDailyDate = null;
 const now0 = new Date();
 const today = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate());
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
@@ -630,6 +721,7 @@ function formatTime(s) {
 }
 function getDayDateFromWeek(i) { return addDays(weekStartDate, i); }
 function isManagerOrAssistant() { return currentUser && (currentUser.role === 'manager' || currentUser.role === 'assistant'); }
+function isManager() { return currentUser && currentUser.role === 'manager'; }
 const loginMsg = t => { $('loginMsg').innerText = t || ''; };
 
 function calcHours(start, end) {
@@ -836,14 +928,13 @@ $('forgotBtn').addEventListener('click', async e => {
     loginMsg(error ? error.message : 'If that email has an account, a reset link is on its way.');
 });
 
-// ---- Invite OTP verification ----
 $('verifyInviteCodeBtn').addEventListener('click', async () => {
     loginMsg('');
     const email = $('inviteOtpEmail').value.trim();
     const token = $('inviteOtpCode').value.trim();
 
     if (!email) return loginMsg('Enter the email you were invited with.');
-    if (!token || token.length !== 6) return loginMsg('Enter the 6-digit code from your email.');
+    if (!token) return loginMsg('Enter the code from your email.');
 
     const { data, error } = await sb.auth.verifyOtp({
         email,
@@ -874,7 +965,6 @@ $('showInviteOtpBtn').addEventListener('click', (e) => {
     showInviteOtpForm();
 });
 
-// ---- Save password (works for both invite and recovery) ----
 $('savePwBtn').addEventListener('click', async () => {
     const a = $('newPw').value, b = $('newPw2').value;
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
@@ -1029,12 +1119,20 @@ function renderCalendar() {
         } else if (evs.length) {
             title = `<div class="event-title">${esc(evs[0].title)}${evs.length > 1 ? ` +${evs.length-1}` : ''}</div>`;
         }
-        html += `<div class="cal-day ${evs.length && !toStatus ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}"><span class="day-number">${d}</span>${title}</div>`;
+        const dateKey = ymd(dateObj);
+        const saved = dailyServerCache[dateKey] || {};
+        const hasInfo = Object.keys(saved).some(k => saved[k]);
+        const canSee = isManagerOrAssistant();
+        html += `<div class="cal-day ${evs.length && !toStatus ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}">
+            <span class="day-number">${d}</span>${title}
+            ${canSee ? `<button class="daily-server-square ${hasInfo ? 'filled' : ''}" data-daily-date="${dateKey}" title="Daily server assignments"><i class="fas fa-plus"></i></button>` : ''}
+        </div>`;
     }
     $('calendarGrid').innerHTML = html;
     adjustCalendarFontSizes();
     document.querySelectorAll('.cal-day:not(.empty-cell)').forEach(day => {
-        day.addEventListener('click', () => {
+        day.addEventListener('click', (e) => {
+            if (e.target.closest('.daily-server-square')) return;
             const [y, m, d] = day.dataset.date.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
             const evs = getEventsForDate(dateObj);
@@ -1045,6 +1143,12 @@ function renderCalendar() {
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
             }
+        });
+    });
+    document.querySelectorAll('[data-daily-date]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openDailyServerPopup(btn.dataset.dailyDate);
         });
     });
 }
@@ -1120,6 +1224,99 @@ async function saveEvent() {
     closeEventEditor(); await loadEvents(); renderCalendar();
     broadcastNotify({ email: true, sms: false, subject: 'New calendar event', message: `Calendar event "${title}" added${repeat !== 'none' ? ` (repeats ${repeat})` : ''} on ${formatDateShort(parseYmd(dateVal))}` });
 }
+
+/* ================= DAILY SERVER ASSIGNMENTS ================= */
+const DAILY_SECTIONS = [
+    { key: 'breakfast', label: 'Breakfast', fields: ['Room Trays', 'Set Up', 'Dishes'] },
+    { key: 'lunch', label: 'Lunch', fields: ['Set Up 1', 'Set Up 2', 'Light Dishes', 'Heavy Dishes'] },
+    { key: 'dinner', label: 'Dinner', fields: ['Set Up 1', 'Set Up 2', 'Light Dishes', 'Heavy Dishes'] }
+];
+
+function dailyKey(section, field, suffix) {
+    return `${section}.${field.replace(/\s+/g, '_')}.${suffix}`;
+}
+
+async function preloadDailyServerForMonth(year, month) {
+    if (!isManagerOrAssistant() || !currentUser?.companyId) return;
+    const first = `${year}-${String(month+1).padStart(2,'0')}-01`;
+    const lastDay = new Date(year, month+1, 0).getDate();
+    const last = `${year}-${String(month+1).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
+    const { data } = await sb.from('daily_info')
+        .select('info_date, data')
+        .eq('company_id', currentUser.companyId)
+        .gte('info_date', first)
+        .lte('info_date', last);
+    (data || []).forEach(r => { dailyServerCache[r.info_date] = r.data || {}; });
+}
+
+function openDailyServerPopup(dateStr) {
+    if (!isManagerOrAssistant()) return;
+    currentDailyDate = dateStr;
+    const servers = employees.filter(e => (e.types || []).includes('foh'));
+    const canEditLabels = isManager();
+    const saved = dailyServerCache[dateStr] || {};
+
+    $('dailyServerDateLabel').innerText = formatDateShort(parseYmd(dateStr));
+
+    $('dailyServerSections').innerHTML = DAILY_SECTIONS.map(sec => `
+        <div class="daily-server-section">
+            <h4>${sec.label}</h4>
+            ${sec.fields.map(f => {
+                const labelKey = dailyKey(sec.key, f, 'label');
+                const serverKey = dailyKey(sec.key, f, 'server');
+                const labelVal = saved[labelKey] || f;
+                const serverVal = saved[serverKey] || '';
+                return `
+                <div class="daily-server-field">
+                    <label>${esc(f)}</label>
+                    <input type="text" class="label-edit" data-label-key="${labelKey}"
+                           value="${esc(labelVal)}" ${canEditLabels ? '' : 'disabled'}
+                           title="${canEditLabels ? 'Edit label' : 'Only managers can edit this label'}">
+                    <select data-server-key="${serverKey}">
+                        <option value="">— select server —</option>
+                        ${servers.map(s => `<option value="${esc(s.name)}" ${s.name === serverVal ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+                    </select>
+                </div>`;
+            }).join('')}
+        </div>
+    `).join('');
+
+    $('popupOverlay').classList.add('active');
+    $('dailyServerPopup').classList.add('active');
+}
+
+async function saveDailyServer() {
+    if (!isManagerOrAssistant()) return;
+    const payload = {};
+    document.querySelectorAll('[data-label-key]').forEach(inp => {
+        if (!inp.disabled) payload[inp.dataset.labelKey] = inp.value.trim();
+    });
+    // assistants can't edit labels; preserve existing values by merging cache
+    const existing = dailyServerCache[currentDailyDate] || {};
+    Object.keys(existing).forEach(k => {
+        if (!(k in payload) && k.endsWith('.label')) payload[k] = existing[k];
+    });
+    document.querySelectorAll('[data-server-key]').forEach(sel => {
+        payload[sel.dataset.serverKey] = sel.value;
+    });
+
+    const { error } = await sb.from('daily_info').upsert({
+        info_date: currentDailyDate,
+        company_id: currentUser.companyId,
+        data: payload,
+        updated_by: currentUser.id
+    }, { onConflict: 'info_date,company_id' });
+
+    if (error) return showToast(error.message, 'denied');
+
+    dailyServerCache[currentDailyDate] = payload;
+    $('popupOverlay').classList.remove('active');
+    $('dailyServerPopup').classList.remove('active');
+    renderCalendar();
+    showToast('Saved', 'success');
+}
+
+/* ---------------- SHIFTS ---------------- */
 
 function getEffectiveShifts(emp, dayIdx) {
     const key = weekKey(weekStartDate);
@@ -1435,6 +1632,8 @@ async function copyToNextWeek() {
 }
 async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
+/* ---------------- TIME OFF ---------------- */
+
 function openTimeoffPopup() {
     const s = ymd(addDays(today, 7));
     $('timeoffStartInput').value = s; $('timeoffEndInput').value = s; $('timeoffReasonInput').value = '';
@@ -1503,6 +1702,7 @@ window.decideTimeoff = async function (id, status) {
     api({ action: 'sms', userId: req.empId, message: `Your time-off request for ${range} has been ${word}.` });
 };
 
+/* ---------------- EMPLOYEE ROLES ---------------- */
 function renderEmployeeRolesPanel() {
     if (!isManagerOrAssistant()) return;
     const el = $('employeeRolesList');
@@ -1575,52 +1775,34 @@ function renderEmployeeRolesPanel() {
 
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
-
     const firstName = $('inviteFirstNameInput').value.trim();
     const lastName  = $('inviteLastNameInput').value.trim();
     const email     = $('inviteEmailInput').value.trim();
     const phone     = $('invitePhoneInput').value.trim();
     const role      = $('inviteRoleSelect').value;
-
     const types = [];
     if ($('inviteFohChk').checked) types.push('foh');
     if ($('inviteBohChk').checked) types.push('boh');
-
     if (!firstName) return showToast('Enter a first name', 'warning');
     if (!lastName)  return showToast('Enter a last name', 'warning');
     if (!email)     return showToast('Enter an email address', 'warning');
     if (!phone)     return showToast('Enter a phone number (for SMS)', 'warning');
     if (!types.length) return showToast('Pick at least one role: Server or Cook', 'denied');
-
     const job = jobTitleFromTypes(types);
     const name = `${firstName} ${lastName}`.trim();
-
     const btn = $('sendInviteBtn');
     btn.disabled = true;
     btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending…';
-
-    const r = await api({
-        action: 'invite',
-        email,
-        name,
-        phone,
-        role,
-        types,
-        job,
-        redirectTo: location.origin + location.pathname
-    });
-
+    const r = await api({ action: 'invite', email, name, phone, role, types, job, redirectTo: location.origin + location.pathname });
     btn.disabled = false;
     btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send invite';
-
     if (r && r.ok) {
         $('inviteFirstNameInput').value = '';
         $('inviteLastNameInput').value = '';
         $('inviteEmailInput').value = '';
         $('invitePhoneInput').value = '';
-        showToast(`Invite sent to ${name} (${email}) as ${job}. They'll get a 6-digit code by email.`, 'success');
+        showToast(`Invite sent to ${name} (${email}) as ${job}.`, 'success');
     } else {
-        console.error('Invite response:', r);
         showToast('Invite failed: ' + (r?.error || 'unknown error'), 'denied');
     }
 }
@@ -1681,9 +1863,13 @@ async function initApp() {
         loadWeekShifts(), loadEvents(), loadTimeoff(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
-    applyRoleUI(); renderCalendar(); renderSchedule();
+    applyRoleUI();
+    await preloadDailyServerForMonth(currentYear, currentMonth);
+    renderCalendar();
+    renderSchedule();
 }
 
+/* ---------------- WIRING ---------------- */
 $('manualNotifyBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Email team', email: true, sms: false }));
 $('manualSmsBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Text team', email: false, sms: true }));
 $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
@@ -1692,8 +1878,16 @@ $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('cancelNotifSettingsBtn').addEventListener('click', closeNotifSettings);
 $('saveNotifSettingsBtn').addEventListener('click', saveNotifSettings);
 $('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
-$('prevMonthBtn').addEventListener('click', () => { if (currentMonth === 0) { currentMonth = 11; currentYear--; } else currentMonth--; renderCalendar(); });
-$('nextMonthBtn').addEventListener('click', () => { if (currentMonth === 11) { currentMonth = 0; currentYear++; } else currentMonth++; renderCalendar(); });
+$('prevMonthBtn').addEventListener('click', async () => {
+    if (currentMonth === 0) { currentMonth = 11; currentYear--; } else currentMonth--;
+    await preloadDailyServerForMonth(currentYear, currentMonth);
+    renderCalendar();
+});
+$('nextMonthBtn').addEventListener('click', async () => {
+    if (currentMonth === 11) { currentMonth = 0; currentYear++; } else currentMonth++;
+    await preloadDailyServerForMonth(currentYear, currentMonth);
+    renderCalendar();
+});
 $('prevWeekBtn').addEventListener('click', () => goWeek(-7));
 $('nextWeekBtn').addEventListener('click', () => goWeek(7));
 $('copyNextWeekBtn').addEventListener('click', copyToNextWeek);
@@ -1709,7 +1903,21 @@ $('deleteShiftBtn').addEventListener('click', deleteShift);
 $('cancelEventBtn').addEventListener('click', closeEventEditor);
 $('saveEventBtn').addEventListener('click', saveEvent);
 $('sendInviteBtn').addEventListener('click', sendInvite);
-$('popupOverlay').addEventListener('click', () => { closeShiftEditor(); closeEventEditor(); closeTimeoffPopup(); closeBroadcastPopup(); closeNotifSettings(); closeTimeoffListPopup(); });
+$('cancelDailyServerBtn').addEventListener('click', () => {
+    $('popupOverlay').classList.remove('active');
+    $('dailyServerPopup').classList.remove('active');
+});
+$('saveDailyServerBtn').addEventListener('click', saveDailyServer);
+$('popupOverlay').addEventListener('click', () => {
+    closeShiftEditor();
+    closeEventEditor();
+    closeTimeoffPopup();
+    closeBroadcastPopup();
+    closeNotifSettings();
+    closeTimeoffListPopup();
+    $('dailyServerPopup').classList.remove('active');
+    $('popupOverlay').classList.remove('active');
+});
 </script>
 </body>
 </html>
