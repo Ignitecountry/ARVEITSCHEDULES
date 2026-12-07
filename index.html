@@ -1288,34 +1288,79 @@ function openDailyServerPopup(dateStr) {
 async function saveDailyServer() {
     if (!isManagerOrAssistant()) return;
     const payload = {};
+
+    // Managers: collect edited labels and remember which ones changed
+    const labelChanges = []; // [{ sectionKey, oldField, newLabel }]
     document.querySelectorAll('[data-label-key]').forEach(inp => {
-        if (!inp.disabled) payload[inp.dataset.labelKey] = inp.value.trim();
+        if (inp.disabled) return;
+        payload[inp.dataset.labelKey] = inp.value.trim();
+
+        // The key is "section.Field_Name.label". Recover the section and the original field name.
+        const parts = inp.dataset.labelKey.split('.');
+        if (parts.length === 3) {
+            const [sectionKey, fieldSlug] = parts;
+            const originalField = fieldSlug.replace(/_/g, ' ');
+            const newLabel = inp.value.trim();
+            if (newLabel && newLabel !== originalField) {
+                labelChanges.push({ sectionKey, oldField: originalField, newLabel });
+            }
+        }
     });
-    // assistants can't edit labels; preserve existing values by merging cache
+
+    // Assistants can't edit labels; keep whatever was already saved for this day
     const existing = dailyServerCache[currentDailyDate] || {};
     Object.keys(existing).forEach(k => {
         if (!(k in payload) && k.endsWith('.label')) payload[k] = existing[k];
     });
+
     document.querySelectorAll('[data-server-key]').forEach(sel => {
         payload[sel.dataset.serverKey] = sel.value;
     });
 
+    // 1. Save this day's assignments
     const { error } = await sb.from('daily_info').upsert({
         info_date: currentDailyDate,
         company_id: currentUser.companyId,
         data: payload,
-        updated_by: currentUser.id
+        updated_by: currentUser.id,
     }, { onConflict: 'info_date,company_id' });
-
     if (error) return showToast(error.message, 'denied');
 
     dailyServerCache[currentDailyDate] = payload;
+
+    // 2. Managers: also update the section definition so future days inherit the rename
+    if (isManager() && labelChanges.length) {
+        for (const change of labelChanges) {
+            const section = dailySections.find(s => s.key === change.sectionKey);
+            if (!section) continue;
+
+            // Match the old field name case-insensitively (DB stored e.g. "Room Trays", UI slug is "Room_Trays")
+            const idx = section.fields.findIndex(f => f.toLowerCase() === change.oldField.toLowerCase());
+            if (idx === -1) continue;
+
+            const newFields = [...section.fields];
+            newFields[idx] = change.newLabel;
+
+            const { error: secErr } = await sb
+                .from('daily_server_sections')
+                .update({ field_names: newFields })
+                .eq('id', section.id);
+
+            if (secErr) {
+                console.error('Could not update section defaults:', secErr);
+                showToast('Day saved, but could not update default label: ' + secErr.message, 'warning');
+            } else {
+                // Keep the local cache in sync so subsequent popups show the new label
+                section.fields = newFields;
+            }
+        }
+    }
+
     $('popupOverlay').classList.remove('active');
     $('dailyServerPopup').classList.remove('active');
     renderCalendar();
     showToast('Saved', 'success');
 }
-
 /* ---------------- SHIFTS ---------------- */
 
 function getEffectiveShifts(emp, dayIdx) {
