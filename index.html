@@ -1252,8 +1252,17 @@ async function preloadDailyServerForMonth(year, month) {
 function openDailyServerPopup(dateStr) {
     if (!isManagerOrAssistant()) return;
     currentDailyDate = dateStr;
-    const servers = employees.filter(e => (e.types || []).includes('foh'));
-    const canEditLabels = isManager();
+// Only servers who have at least one FOH shift on that specific day
+const dateObj = parseYmd(dateStr);
+const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
+const serversOnDuty = employees.filter(e => {
+    if (!(e.types || []).includes('foh')) return false;
+    const dayShifts = e.shifts[dayIdx] || [];
+    return dayShifts.some(s => groupForPosition(s.position) === 'foh');
+});
+
+// Fall back to all FOH if nobody is scheduled that day — otherwise the dropdown is empty
+const servers = serversOnDuty.length ? serversOnDuty : employees.filter(e => (e.types || []).includes('foh'));    const canEditLabels = isManager();
     const saved = dailyServerCache[dateStr] || {};
 
     $('dailyServerDateLabel').innerText = formatDateShort(parseYmd(dateStr));
@@ -1274,8 +1283,20 @@ function openDailyServerPopup(dateStr) {
                            title="${canEditLabels ? 'Edit label' : 'Only managers can edit this label'}">
                     <select data-server-key="${serverKey}">
                         <option value="">— select server —</option>
-                        ${servers.map(s => `<option value="${esc(s.name)}" ${s.name === serverVal ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-                    </select>
+${(() => {
+    const savedStillValid = servers.some(s => s.name === serverVal);
+    const extraOption = serverVal && !savedStillValid
+        ? `<option value="${esc(serverVal)}" selected>${esc(serverVal)} (not scheduled)</option>`
+        : '';
+    const list = servers.map(s => {
+        const dayShifts = (s.shifts[dayIdx] || []).filter(sh => groupForPosition(sh.position) === 'foh');
+        const timeLabel = dayShifts.length
+            ? ` (${formatTime(dayShifts[0].start)}–${formatTime(dayShifts[0].end)})`
+            : '';
+        return `<option value="${esc(s.name)}" ${s.name === serverVal ? 'selected' : ''}>${esc(s.name)}${timeLabel}</option>`;
+    }).join('');
+    return extraOption + list;
+})()}                    </select>
                 </div>`;
             }).join('')}
         </div>
