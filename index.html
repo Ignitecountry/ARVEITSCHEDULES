@@ -245,6 +245,28 @@
             .draft-banner .draft-actions { margin-left:0; width:100%; }
             .employee-timeoff-bar .info { font-size:.75rem; }
         }
+        /* ===== Daily Info (add-on) ===== */
+.daily-info-section { margin-bottom:16px; padding:10px; background:#f4f9f6; border-radius:10px; border:1px solid #d0e2d9; }
+.daily-info-section h4 { font-size:.85rem; color:#1e4a3b; margin-bottom:8px; text-transform:capitalize; }
+.daily-info-field { margin-bottom:10px; }
+.daily-info-field .field-row { display:flex; gap:6px; align-items:center; margin-bottom:4px; }
+.daily-info-field .field-label-input { flex:1; padding:4px 8px; border:1px solid #d0dfd7; border-radius:8px; font-size:.75rem; font-weight:600; color:#1e4a3b; background:white; }
+.daily-info-field .field-label-text { flex:1; font-size:.75rem; font-weight:600; color:#1e4a3b; padding:4px 0; }
+.daily-info-field select { width:100%; padding:6px 8px; border:1px solid #d0dfd7; border-radius:8px; font-size:.75rem; background:white; }
+
+        .daily-info-popup { background:#fff; border-radius:20px; box-shadow:0 12px 30px rgba(0,40,20,.2); padding:20px; border:1px solid #d0e2d9; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1000; width:calc(100% - 32px); max-width:420px; display:none; max-height:90vh; overflow-y:auto; }
+.daily-info-popup.active { display:block; }
+        
+/* Plus button inside each calendar day */
+.cal-day .day-plus-btn {
+    position:absolute; bottom:3px; right:3px;
+    width:18px; height:18px; border-radius:50%;
+    background:#555; color:white; border:none; cursor:pointer;
+    font-size:11px; line-height:1; display:flex; align-items:center; justify-content:center;
+    padding:0; z-index:2;
+}
+.cal-day .day-plus-btn.filled { background:#000; }
+.cal-day .day-plus-btn:hover { transform:scale(1.1); }
         @media (max-width:380px) { .brand h1 { font-size:1.15rem; } .shifts-table { min-width:560px; } .cal-day-name { font-size:.5rem; } }
     </style>
 </head>
@@ -516,6 +538,15 @@
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelTimeoffBtn">Cancel</button>
         <button class="btn-small btn-timeoff" id="submitTimeoffBtn"><i class="fas fa-paper-plane"></i> Submit</button>
+    </div>
+</div>
+    <div class="daily-info-popup" id="dailyInfoPopup">
+    <h3><i class="fas fa-clipboard-list"></i> Daily info</h3>
+    <p id="dailyInfoDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
+    <div id="dailySectionsContainer"></div>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelDailyInfoBtn">Cancel</button>
+        <button class="btn-small" id="saveDailyInfoBtn">Save</button>
     </div>
 </div>
 
@@ -1029,12 +1060,19 @@ function renderCalendar() {
         } else if (evs.length) {
             title = `<div class="event-title">${esc(evs[0].title)}${evs.length > 1 ? ` +${evs.length-1}` : ''}</div>`;
         }
-        html += `<div class="cal-day ${evs.length && !toStatus ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}"><span class="day-number">${d}</span>${title}</div>`;
+        const dateKey = ymd(dateObj);
+        const hasInfo = dailyInfoCache[dateKey] && Object.values(dailyInfoCache[dateKey]).some(v => v);
+        const canSeePlus = isManagerOrAssistant();
+        html += `<div class="cal-day ${evs.length && !toStatus ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}">
+            <span class="day-number">${d}</span>${title}
+            ${canSeePlus ? `<button class="day-plus-btn ${hasInfo ? 'filled' : ''}" data-plus-date="${dateKey}" title="Daily info"><i class="fas fa-plus"></i></button>` : ''}
+        </div>`;
     }
     $('calendarGrid').innerHTML = html;
     adjustCalendarFontSizes();
     document.querySelectorAll('.cal-day:not(.empty-cell)').forEach(day => {
-        day.addEventListener('click', () => {
+        day.addEventListener('click', (e) => {
+            if (e.target.closest('.day-plus-btn')) return; // plus handles its own click
             const [y, m, d] = day.dataset.date.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
             const evs = getEventsForDate(dateObj);
@@ -1045,6 +1083,13 @@ function renderCalendar() {
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
             }
+        });
+    });
+    // Wire up plus buttons
+    document.querySelectorAll('[data-plus-date]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openDailyInfoPopup(btn.dataset.plusDate);
         });
     });
 }
