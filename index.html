@@ -254,7 +254,7 @@
             width: 16px;
             height: 16px;
             border-radius: 3px;
-            background: #444;
+            background: #7e817e;
             border: none;
             cursor: pointer;
             z-index: 3;
@@ -262,7 +262,7 @@
             transition: background .15s;
         }
         .daily-server-square:hover { background: #222; }
-        .daily-server-square.filled { background: #000; }
+        .daily-server-square.filled { background: #454440; }
         .daily-server-square i {
             color: #fff;
             font-size: 9px;
@@ -1227,9 +1227,9 @@ async function saveEvent() {
 
 /* ================= DAILY SERVER ASSIGNMENTS ================= */
 const DAILY_SECTIONS = [
-    { key: 'breakfast', label: 'Breakfast', fields: ['Room Trays', 'Set Up', 'Dishes'] },
-    { key: 'lunch', label: 'Lunch', fields: ['Set Up 1', 'Set Up 2', 'Light Dishes', 'Heavy Dishes'] },
-    { key: 'dinner', label: 'Dinner', fields: ['Set Up 1', 'Set Up 2', 'Light Dishes', 'Heavy Dishes'] }
+    { key: 'breakfast', label: 'Breakfast', fields: ['Option 1:', 'Option 2:', 'Option 3:'] },
+    { key: 'lunch', label: 'Lunch', fields: ['Option 1:', 'Option 2:', 'Option 3:', 'Option 4:'] },
+    { key: 'dinner', label: 'Dinner', fields: ['Option 1:', 'Option 2:', 'Option 3:', 'Option 4:'] }
 ];
 
 function dailyKey(section, field, suffix) {
