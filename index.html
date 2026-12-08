@@ -253,24 +253,41 @@
     .today-card { flex-direction:column; align-items:flex-start; padding:16px; }
     .today-shift-info { text-align:left; width:100%; }
     .calendar-section { padding:12px; }
-         .calendar-section {
-    max-width: 100%;
-}
-          .cal-day {
-        aspect-ratio: 1 / 1;
-        min-height: 58px;
-        font-size: 0.82rem;
-        padding: 4px 2px;
+     @media (max-width:600px) {
+    body { padding:2px; }
+
+    .calendar-section {
+        max-width:100%;
+        width:100%;
+        padding:10px;
+    }
+
+    .calendar-grid {
+        gap:4px;
+    }
+
+    .cal-day {
+        aspect-ratio:1 / 1;
+        min-height:64px;
+        min-width:0;
+        border-radius:8px;
+        padding:4px 2px;
+        font-size:.8rem;
+    }
+
+    .cal-day-name {
+        font-size:.55rem;
     }
 
     .cal-day .day-number {
-        font-size: 0.82rem;
+        font-size:.8rem;
     }
 
     .cal-day .event-title {
-        font-size: 0.58rem;
+        font-size:.55rem;
     }
-    .calendar-grid { gap:3px; }
+}  
+    .calendar-grid { gap:4px; }
     .cal-day { border-radius:6px; padding:1px; }
     .cal-day-name { font-size:.55rem; padding:3px 0; }
     .schedule-header-bar h2 { font-size:1rem; }
