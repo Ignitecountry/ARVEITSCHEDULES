@@ -555,7 +555,23 @@
         </div>
         <div class="today-shift-info" id="todayShiftInfo"><div class="no-shift">No shift today</div></div>
     </div>
+<div class="today-card hidden" id="todayCard">
+    <div>
+        <div class="today-label">Your schedule · Today</div>
+        <div class="today-name" id="todayEmployeeName">—</div>
+        <div class="today-date" id="todayDateStr">—</div>
+    </div>
+    <div class="today-shift-info" id="todayShiftInfo"><div class="no-shift">No shift today</div></div>
+</div>
 
+<div class="today-card hidden" id="tomorrowCard" style="background:linear-gradient(135deg,#2a6b55 0%,#3b7b64 100%);">
+    <div>
+        <div class="today-label">Your schedule · Tomorrow</div>
+        <div class="today-name" id="tomorrowEmployeeName">—</div>
+        <div class="today-date" id="tomorrowDateStr">—</div>
+    </div>
+    <div class="today-shift-info" id="tomorrowShiftInfo"><div class="no-shift">No shift tomorrow</div></div>
+</div>
     <div class="employee-timeoff-bar hidden" id="employeeTimeoffBar">
         <div class="info"><strong>Need time off?</strong> Request days off and your manager will approve or deny.</div>
         <button class="btn-small btn-timeoff" id="requestTimeOffBtn"><i class="fas fa-calendar-minus"></i> Request Time Off</button>
@@ -902,7 +918,7 @@ function positionOptionsForTypes(types) {
     return ['Server', 'Server/Prep'];
 }
 
-let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null;
+let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null, tomorrowShift = null;
 let forcePasswordSet = false;
 let dailyServerCache = {};
 let currentDailyDate = null;
@@ -1282,11 +1298,28 @@ async function loadWeekShifts() {
     employees.forEach(e => e.shifts.forEach(day => day.sort((a,b) => a.start.localeCompare(b.start))));
 }
 async function loadTodayShift() {
-    const { data } = await sb.from('shifts').select('*').eq('user_id', currentUser.id).eq('shift_date', ymd(today));
-    todayShift = (data || []).map(r => {
+    const tomorrowYmd = ymd(addDays(today, 1));
+    const todayYmd = ymd(today);
+
+    const { data } = await sb.from('shifts').select('*')
+        .eq('user_id', currentUser.id)
+        .in('shift_date', [todayYmd, tomorrowYmd]);
+
+    const rows = data || [];
+    const buildShift = r => {
         const c = calcHours(r.start_time, r.end_time);
         return { start: r.start_time, end: r.end_time, position: r.position, hours: c.hours, lunch: c.lunch };
-    }).sort((a,b) => a.start.localeCompare(b.start));
+    };
+
+    todayShift = rows
+        .filter(r => r.shift_date === todayYmd)
+        .map(buildShift)
+        .sort((a, b) => a.start.localeCompare(b.start));
+
+    tomorrowShift = rows
+        .filter(r => r.shift_date === tomorrowYmd)
+        .map(buildShift)
+        .sort((a, b) => a.start.localeCompare(b.start));
 }
 async function loadEvents() {
     let q = sb.from('events').select('*');
@@ -1313,6 +1346,7 @@ function applyRoleUI() {
     $('dailyTotalsRow').style.display = m ? 'flex' : 'none';
     $('employeeLockNote').style.display = m ? 'none' : 'inline';
     $('todayCard').classList.toggle('hidden', m);
+    $('tomorrowCard').classList.toggle('hidden', m);
     $('employeeTimeoffBar').classList.toggle('hidden', m);
     $('managerPanelGrid').classList.toggle('hidden', !m);
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
@@ -1567,8 +1601,7 @@ function openDailyServerPopup(dateStr) {
                 const labelKey = `${sec.key}.${slug}.label`;
                 const serverKey = `${sec.key}.${slug}.server`;
                 const labelVal = saved[labelKey] || f;
-                const defaultServer = dailySectionDefaults[`${sec.key}.${slug}`] || '';
-                const serverVal = (serverKey in saved) ? (saved[serverKey] || '') : defaultServer;
+                const serverVal = saved[serverKey] || '';
                 return `
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
@@ -1605,7 +1638,6 @@ async function saveDailyServer() {
     if (!isManagerOrAssistant()) return;
     const payload = {};
 
-    // Collect labels (manager-editable) and server selections
     const labelEdits = [];
     document.querySelectorAll('[data-label-key]').forEach(inp => {
         if (inp.disabled) return;
@@ -1631,7 +1663,6 @@ async function saveDailyServer() {
         if (!(k in payload) && k.endsWith('.label')) payload[k] = existing[k];
     });
 
-    // 1. Save this day's assignments (labels + servers) for this day only
     const { error } = await sb.from('daily_info').upsert({
         info_date: currentDailyDate,
         company_id: currentUser.companyId,
@@ -1641,8 +1672,6 @@ async function saveDailyServer() {
     if (error) return showToast(error.message, 'denied');
     dailyServerCache[currentDailyDate] = payload;
 
-    // 2. Managers: propagate LABEL changes only to future days.
-    //    Server selections are NOT propagated — they stay on this day.
     if (isManager() && labelEdits.length) {
         for (const edit of labelEdits) {
             const sec = dailySections.find(s => s.key === edit.sectionKey);
@@ -1669,6 +1698,7 @@ async function saveDailyServer() {
     renderCalendar();
     showToast('Saved', 'success');
 }
+
 /* ---------------- SHIFTS ---------------- */
 
 function shiftsEqual(a, b) {
@@ -1858,16 +1888,34 @@ function renderSchedule() {
 }
 
 function updateTodayCard() {
-    if (!currentUser || currentUser.role !== 'employee') { $('todayCard').classList.add('hidden'); return; }
+    if (!currentUser || currentUser.role !== 'employee') {
+        $('todayCard').classList.add('hidden');
+        $('tomorrowCard').classList.add('hidden');
+        return;
+    }
+
+    const tomorrow = addDays(today, 1);
+
     $('todayCard').classList.remove('hidden');
     $('todayEmployeeName').innerText = `Hi, ${currentUser.name.split(' ')[0]}!`;
-    $('todayDateStr').innerText = today.toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' });
+    $('todayDateStr').innerText = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     if (todayShift && todayShift.length) {
         $('todayShiftInfo').innerHTML = todayShift.map(s =>
             `<div class="shift-time">${formatTime(s.start)} – ${formatTime(s.end)}</div><div class="shift-position">${esc(s.position)} · ${s.hours} hrs</div>`
         ).join('<hr style="border:none;border-top:1px solid rgba(255,255,255,.25);margin:6px 0;">');
     } else {
         $('todayShiftInfo').innerHTML = '<div class="no-shift">No shift today</div>';
+    }
+
+    $('tomorrowCard').classList.remove('hidden');
+    $('tomorrowEmployeeName').innerText = currentUser.name.split(' ')[0] + "'s next day";
+    $('tomorrowDateStr').innerText = tomorrow.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    if (tomorrowShift && tomorrowShift.length) {
+        $('tomorrowShiftInfo').innerHTML = tomorrowShift.map(s =>
+            `<div class="shift-time">${formatTime(s.start)} – ${formatTime(s.end)}</div><div class="shift-position">${esc(s.position)} · ${s.hours} hrs</div>`
+        ).join('<hr style="border:none;border-top:1px solid rgba(255,255,255,.25);margin:6px 0;">');
+    } else {
+        $('tomorrowShiftInfo').innerHTML = '<div class="no-shift">No shift tomorrow</div>';
     }
 }
 
@@ -2612,6 +2660,13 @@ $('popupOverlay').addEventListener('click', () => {
     $('popupOverlay').classList.remove('active');
 });
 
+setInterval(() => {
+    const now = new Date();
+    const freshToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (freshToday.getTime() !== today.getTime()) {
+        location.reload();
+    }
+}, 60 * 1000);
 </script>
 </body>
 </html>
