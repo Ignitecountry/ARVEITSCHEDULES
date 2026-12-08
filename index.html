@@ -237,6 +237,28 @@
     max-height:90vh;
     overflow-y:auto;
 }
+        .lunch-settings-popup {
+    background:#fff;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,40,20,.2);
+    padding:20px;
+    border:1px solid #d0e2d9;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+    width:calc(100% - 32px);
+    max-width:400px;
+    display:none;
+    max-height:90vh;
+    overflow-y:auto;
+}
+.lunch-settings-popup.active { display:block; }
+.lunch-settings-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+.lunch-settings-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+.lunch-settings-popup input[type="number"] { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
+.lunch-settings-popup input[type="number"]:focus { outline:2px solid #a8c9b9; border-color:transparent; }
 .coverage-popup.active, .staffing-settings-popup.active { display:block; }
 .coverage-popup h3, .staffing-settings-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
 .staffing-settings-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
@@ -556,6 +578,7 @@
 
     <div class="schedule-section">
         <div class="schedule-header-bar">
+            <button class="btn-small btn-outline" id="lunchSettingsBtn" style="display:none;"><i class="fas fa-utensils"></i> Lunch reminders</button>
     <h2><i class="fas fa-calendar-week"></i> Weekly schedule</h2>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <button class="btn-small btn-outline" id="staffingSettingsBtn" style="display:none;"><i class="fas fa-sliders-h"></i> Edit minimums</button>
@@ -814,6 +837,24 @@
         <button class="btn-small" id="saveStaffingSettingsBtn"><i class="fas fa-check"></i> Save</button>
     </div>
 </div>
+
+<div class="lunch-settings-popup" id="lunchSettingsPopup">
+    <h3><i class="fas fa-utensils"></i> Lunch break reminders</h3>
+    <p style="font-size:.8rem;color:#5b746a;margin-bottom:14px;">
+        Sends a reminder to each employee before their 6-hour lunch mark.
+    </p>
+    <label style="display:flex;align-items:center;gap:8px;font-size:.85rem;margin-bottom:12px;">
+        <input type="checkbox" id="lunchRemindersEnabledChk" style="width:16px;height:16px;accent-color:#2a6b55;">
+        Enable lunch reminders
+    </label>
+    <label>Remind how many minutes before the 6-hour mark?</label>
+    <input type="number" id="lunchMinutesBeforeInput" min="1" max="120" value="10">
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelLunchSettingsBtn">Cancel</button>
+        <button class="btn-small" id="saveLunchSettingsBtn"><i class="fas fa-check"></i> Save</button>
+    </div>
+</div>
+
     
 <div class="toast-container" id="toastContainer"></div>
 
@@ -2015,6 +2056,40 @@ function closeCoveragePopup() {
     coveragePublishCallback = null;
 }
 
+function openLunchSettings() {
+    if (!isManager()) return showToast('Only managers can change lunch reminders', 'denied');
+    $('lunchRemindersEnabledChk').checked = lunchSettings.enabled;
+    $('lunchMinutesBeforeInput').value = lunchSettings.minutesBefore;
+    $('popupOverlay').classList.add('active');
+    $('lunchSettingsPopup').classList.add('active');
+}
+function closeLunchSettings() {
+    $('popupOverlay').classList.remove('active');
+    $('lunchSettingsPopup').classList.remove('active');
+}
+async function saveLunchSettings() {
+    if (!isManager()) return showToast('Only managers can change lunch reminders', 'denied');
+    const enabled = $('lunchRemindersEnabledChk').checked;
+    const minutesBefore = parseInt($('lunchMinutesBeforeInput').value, 10);
+    if (!Number.isFinite(minutesBefore) || minutesBefore < 1 || minutesBefore > 120) {
+        return showToast('Minutes before must be between 1 and 120', 'warning');
+    }
+
+    const { error } = await sb.from('company_settings').upsert({
+        company_id: currentUser.companyId,
+        lunch_reminders_enabled: enabled,
+        lunch_reminder_minutes_before: minutesBefore,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString()
+    }, { onConflict: 'company_id' });
+    if (error) return showToast('Could not save lunch settings: ' + error.message, 'denied');
+
+    lunchSettings = { enabled, minutesBefore };
+    closeLunchSettings();
+    showToast(`Lunch reminders ${enabled ? 'enabled' : 'disabled'} — ${minutesBefore} min before`, 'success');
+}
+
+            
 function openStaffingSettings() {
     if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
     $('minFohInput').value = staffingMinimums.foh;
@@ -2042,9 +2117,32 @@ async function saveStaffingSettings() {
     }, { onConflict: 'company_id' });
     if (error) return showToast('Could not save minimums: ' + error.message, 'denied');
 
-    staffingMinimums = { foh, boh };
-    closeStaffingSettings();
-    showToast(`Minimums set to ${foh} FOH / ${boh} BOH per day`, 'success');
+   let lunchSettings = { enabled: true, minutesBefore: 10 };
+
+async function loadStaffingMinimums() {
+    if (!currentUser?.companyId) {
+        staffingMinimums = { foh: 7, boh: 2 };
+        lunchSettings = { enabled: true, minutesBefore: 10 };
+        return;
+    }
+    const { data, error } = await sb
+        .from('company_settings')
+        .select('min_foh_per_day, min_boh_per_day, lunch_reminders_enabled, lunch_reminder_minutes_before')
+        .eq('company_id', currentUser.companyId)
+        .maybeSingle();
+    if (error || !data) {
+        staffingMinimums = { foh: 7, boh: 2 };
+        lunchSettings = { enabled: true, minutesBefore: 10 };
+        return;
+    }
+    staffingMinimums = {
+        foh: Number.isFinite(data.min_foh_per_day) ? data.min_foh_per_day : 7,
+        boh: Number.isFinite(data.min_boh_per_day) ? data.min_boh_per_day : 2
+    };
+    lunchSettings = {
+        enabled: data.lunch_reminders_enabled !== false,
+        minutesBefore: Number.isFinite(data.lunch_reminder_minutes_before) ? data.lunch_reminder_minutes_before : 10
+    };
 }
 
 /* ---------------- SCHEDULE PUBLISH ---------------- */
@@ -2449,7 +2547,10 @@ async function initApp() {
 }
 
 function applyRoleUI() {
+            const lunchBtn = $('lunchSettingsBtn');
+if (lunchBtn) lunchBtn.style.display = isManager() ? 'inline-flex' : 'none';
     const m = isManagerOrAssistant();
+            
     $('managerTools').style.display = m ? 'flex' : 'none';
     $('dailyTotalsRow').style.display = m ? 'flex' : 'none';
     $('employeeLockNote').style.display = m ? 'none' : 'inline';
@@ -2514,6 +2615,9 @@ $('cancelDailyServerBtn').addEventListener('click', () => {
     $('dailyServerPopup').classList.remove('active');
 });
 $('saveDailyServerBtn').addEventListener('click', saveDailyServer);
+$('lunchSettingsBtn').addEventListener('click', openLunchSettings);
+$('cancelLunchSettingsBtn').addEventListener('click', closeLunchSettings);
+$('saveLunchSettingsBtn').addEventListener('click', saveLunchSettings);
 $('popupOverlay').addEventListener('click', () => {
     closeShiftEditor();
     closeEventEditor();
