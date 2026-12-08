@@ -1377,8 +1377,6 @@ function openDailyServerPopup(dateStr) {
     const canEditLabels = isManager();
     const saved = dailyServerCache[dateStr] || {};
 
-    
-
     $('dailyServerDateLabel').innerText = formatDateShort(parseYmd(dateStr));
 
     $('dailyServerSections').innerHTML = dailySections.map(sec => `
@@ -1425,8 +1423,6 @@ ${(() => {
 async function saveDailyServer() {
     if (!isManagerOrAssistant()) return;
     const payload = {};
-
-    
 
     const labelEdits = [];
     document.querySelectorAll('[data-label-key]').forEach(inp => {
@@ -1514,62 +1510,39 @@ async function saveDailyServer() {
                 });
             }
         }
-const todayStr = ymd(today);
 
-const { data: futureRows, error: fetchErr } = await sb
-    .from('daily_info')
-    .select('info_date, data')
-    .eq('company_id', currentUser.companyId)
-    .gt('info_date', todayStr);
-
-if (fetchErr) {
-    console.error('Could not load future server overrides:', fetchErr);
-    showToast('Defaults updated, but future assignments could not be updated.', 'warning');
-} else {
-    const updates = [];
-
-    for (const row of futureRows || []) {
-        const dayData = { ...(row.data || {}) };
-        let changed = false;
-
-        for (const edit of serverEdits) {
-            const key = `${edit.sectionKey}.${edit.slug}.server`;
-
-            if (edit.serverName) {
-                dayData[key] = edit.serverName;
-            } else {
-                delete dayData[key];
+        const todayStr = ymd(today);
+        const futureDates = Object.keys(dailyServerCache).filter(d => d > todayStr);
+        if (futureDates.length) {
+            const serverKeysToClear = serverEdits.map(e => `${e.sectionKey}.${e.slug}.server`);
+            const updates = [];
+            for (const d of futureDates) {
+                const dayData = { ...(dailyServerCache[d] || {}) };
+                let changed = false;
+                serverKeysToClear.forEach(k => {
+                    if (k in dayData) {
+                        delete dayData[k];
+                        changed = true;
+                    }
+                });
+                if (changed) {
+                    updates.push({ info_date: d, company_id: currentUser.companyId, data: dayData });
+                }
             }
-
-            changed = true;
-        }
-
-        if (changed) {
-            updates.push({
-                info_date: row.info_date,
-                company_id: currentUser.companyId,
-                data: dayData,
-                updated_by: currentUser.id
-            });
-
-            dailyServerCache[row.info_date] = dayData;
+            if (updates.length) {
+                const { error: updErr } = await sb
+                    .from('daily_info')
+                    .upsert(updates, { onConflict: 'info_date,company_id' });
+                if (updErr) {
+                    console.error('Could not clear future server overrides:', updErr);
+                    showToast('Defaults updated, but some future overrides could not be cleared.', 'warning');
+                } else {
+                    updates.forEach(u => { dailyServerCache[u.info_date] = u.data; });
+                }
+            }
         }
     }
 
-    if (updates.length) {
-        const { error: updErr } = await sb
-            .from('daily_info')
-            .upsert(
-                updates,
-                { onConflict: 'info_date,company_id' }
-            );
-
-        if (updErr) {
-            console.error('Could not update future assignments:', updErr);
-            showToast('Defaults updated, but future assignments could not be updated.', 'warning');
-        }
-    }
-}
     $('popupOverlay').classList.remove('active');
     $('dailyServerPopup').classList.remove('active');
     renderCalendar();
