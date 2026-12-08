@@ -220,6 +220,28 @@
     max-height:90vh;
     overflow-y:auto;
 }
+        .coverage-popup, .staffing-settings-popup {
+    background:#fff;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,40,20,.2);
+    padding:20px;
+    border:1px solid #d0e2d9;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+    width:calc(100% - 32px);
+    max-width:420px;
+    display:none;
+    max-height:90vh;
+    overflow-y:auto;
+}
+.coverage-popup.active, .staffing-settings-popup.active { display:block; }
+.coverage-popup h3, .staffing-settings-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+.staffing-settings-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+.staffing-settings-popup input[type="number"] { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
+.staffing-settings-popup input[type="number"]:focus { outline:2px solid #a8c9b9; border-color:transparent; }
 .delete-user-popup.active, .deleted-users-popup.active { display:block; }
 .delete-user-popup h3, .deleted-users-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
 .delete-user-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
@@ -534,13 +556,16 @@
 
     <div class="schedule-section">
         <div class="schedule-header-bar">
-            <h2><i class="fas fa-calendar-week"></i> Weekly schedule</h2>
-            <div class="week-nav">
-                <button id="prevWeekBtn"><i class="fas fa-chevron-left"></i></button>
-                <span class="week-label" id="weekLabel">Apr 7 – Apr 13, 2025</span>
-                <button id="nextWeekBtn"><i class="fas fa-chevron-right"></i></button>
-            </div>
+    <h2><i class="fas fa-calendar-week"></i> Weekly schedule</h2>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button class="btn-small btn-outline" id="staffingSettingsBtn" style="display:none;"><i class="fas fa-sliders-h"></i> Edit minimums</button>
+        <div class="week-nav">
+            <button id="prevWeekBtn"><i class="fas fa-chevron-left"></i></button>
+            <span class="week-label" id="weekLabel">Apr 7 – Apr 13, 2025</span>
+            <button id="nextWeekBtn"><i class="fas fa-chevron-right"></i></button>
         </div>
+    </div>
+</div>
 
         <div class="schedule-group">
             <div class="schedule-group-header foh"><i class="fas fa-concierge-bell"></i> Front of House · Servers</div>
@@ -765,6 +790,31 @@
         <button class="btn-small" id="closeDeletedUsersBtn">Close</button>
     </div>
 </div>
+
+<div class="coverage-popup" id="coveragePopup">
+    <h3><i class="fas fa-exclamation-triangle" style="color:#b3862d;"></i> Understaffed schedule</h3>
+    <p style="font-size:.85rem;color:#5b746a;margin-bottom:12px;">These days are below minimum staffing:</p>
+    <div id="coverageShortfallList" style="background:#fdf6e3;border:1px solid #e0c88a;border-radius:12px;padding:10px 14px;margin-bottom:14px;font-size:.8rem;color:#6b5523;line-height:1.6;"></div>
+    <p id="coverageMinLine" style="font-size:.75rem;color:#7c9188;margin-bottom:14px;">Minimums: <strong>7 FOH</strong> and <strong>2 BOH</strong> per day.</p>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="coverageFixBtn"><i class="fas fa-arrow-left"></i> Fix it</button>
+        <button class="btn-small btn-approve" id="coveragePublishBtn"><i class="fas fa-check-circle"></i> Publish anyway</button>
+    </div>
+</div>
+
+<div class="staffing-settings-popup" id="staffingSettingsPopup">
+    <h3><i class="fas fa-sliders-h"></i> Minimum staffing per day</h3>
+    <p style="font-size:.8rem;color:#5b746a;margin-bottom:14px;">Set how many people you need scheduled each day. The understaffed warning uses these numbers.</p>
+    <label>Minimum FOH (Servers) per day</label>
+    <input type="number" id="minFohInput" min="0" max="99" value="7">
+    <label>Minimum BOH (Cooks) per day</label>
+    <input type="number" id="minBohInput" min="0" max="99" value="2">
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelStaffingSettingsBtn">Cancel</button>
+        <button class="btn-small" id="saveStaffingSettingsBtn"><i class="fas fa-check"></i> Save</button>
+    </div>
+</div>
+    
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
@@ -1879,8 +1929,118 @@ $('addAnotherShiftBtn').addEventListener('click', () => {
     openShiftEditor(editingEmpId, editingDayIdx, null, editingGroupKey);
 });
 
+
+/* ---------------- STAFFING COVERAGE CHECK (editable minimums) ---------------- */
+
+let staffingMinimums = { foh: 7, boh: 2 };
+let coveragePublishCallback = null;
+
+async function loadStaffingMinimums() {
+    if (!currentUser?.companyId) {
+        staffingMinimums = { foh: 7, boh: 2 };
+        return;
+    }
+    const { data, error } = await sb
+        .from('company_settings')
+        .select('min_foh_per_day, min_boh_per_day')
+        .eq('company_id', currentUser.companyId)
+        .maybeSingle();
+    if (error || !data) {
+        staffingMinimums = { foh: 7, boh: 2 };
+        return;
+    }
+    staffingMinimums = {
+        foh: Number.isFinite(data.min_foh_per_day) ? data.min_foh_per_day : 7,
+        boh: Number.isFinite(data.min_boh_per_day) ? data.min_boh_per_day : 2
+    };
+}
+
+function countScheduledForDay(groupKey, dayIdx) {
+    const seen = new Set();
+    employees.forEach(emp => {
+        const shifts = getEffectiveShifts(emp, dayIdx);
+        if (shifts.some(s => groupForPosition(s.position) === groupKey)) seen.add(emp.id);
+    });
+    return seen.size;
+}
+
+function findCoverageShortfalls() {
+    const shortfalls = [];
+    const dn = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    const minFoh = staffingMinimums.foh;
+    const minBoh = staffingMinimums.boh;
+    for (let d = 0; d < 7; d++) {
+        const dateObj = addDays(weekStartDate, d);
+        const label = `${dn[d]} ${dateObj.getMonth()+1}/${dateObj.getDate()}`;
+        const foh = countScheduledForDay('foh', d);
+        const boh = countScheduledForDay('boh', d);
+        const issues = [];
+        if (foh < minFoh) issues.push(`${foh}/${minFoh} FOH`);
+        if (boh < minBoh) issues.push(`${boh}/${minBoh} BOH`);
+        if (issues.length) shortfalls.push(`${label}: ${issues.join(', ')}`);
+    }
+    return shortfalls;
+}
+
+function openCoveragePopup(shortfalls, onPublishAnyway) {
+    coveragePublishCallback = onPublishAnyway;
+    $('coverageShortfallList').innerHTML = shortfalls.map(s => '• ' + esc(s)).join('<br>');
+    $('coverageMinLine').innerHTML = `Minimums: <strong>${staffingMinimums.foh} FOH</strong> and <strong>${staffingMinimums.boh} BOH</strong> per day.`;
+    $('popupOverlay').classList.add('active');
+    $('coveragePopup').classList.add('active');
+}
+
+function closeCoveragePopup() {
+    $('popupOverlay').classList.remove('active');
+    $('coveragePopup').classList.remove('active');
+    coveragePublishCallback = null;
+}
+
+function openStaffingSettings() {
+    if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
+    $('minFohInput').value = staffingMinimums.foh;
+    $('minBohInput').value = staffingMinimums.boh;
+    $('popupOverlay').classList.add('active');
+    $('staffingSettingsPopup').classList.add('active');
+}
+function closeStaffingSettings() {
+    $('popupOverlay').classList.remove('active');
+    $('staffingSettingsPopup').classList.remove('active');
+}
+async function saveStaffingSettings() {
+    if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
+    const foh = parseInt($('minFohInput').value, 10);
+    const boh = parseInt($('minBohInput').value, 10);
+    if (!Number.isFinite(foh) || foh < 0 || foh > 99) return showToast('FOH minimum must be between 0 and 99', 'warning');
+    if (!Number.isFinite(boh) || boh < 0 || boh > 99) return showToast('BOH minimum must be between 0 and 99', 'warning');
+
+    const { error } = await sb.from('company_settings').upsert({
+        company_id: currentUser.companyId,
+        min_foh_per_day: foh,
+        min_boh_per_day: boh,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString()
+    }, { onConflict: 'company_id' });
+    if (error) return showToast('Could not save minimums: ' + error.message, 'denied');
+
+    staffingMinimums = { foh, boh };
+    closeStaffingSettings();
+    showToast(`Minimums set to ${foh} FOH / ${boh} BOH per day`, 'success');
+}
+    
 async function approveAllChanges() {
     if (!isManagerOrAssistant()) return;
+    const key = weekKey(weekStartDate); if (!pendingWeeks.has(key)) return;
+
+    const shortfalls = findCoverageShortfalls();
+    if (shortfalls.length) {
+        openCoveragePopup(shortfalls, () => { closeCoveragePopup(); doPublishWeek(); });
+        return;
+    }
+    await doPublishWeek();
+}
+
+async function doPublishWeek() {
     const key = weekKey(weekStartDate); if (!pendingWeeks.has(key)) return;
     const pending = pendingWeeks.get(key), rows = [];
     employees.forEach(emp => {
@@ -2260,14 +2420,29 @@ async function initApp() {
         loadWeekShifts(), loadEvents(), loadTimeoff(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
-    applyRoleUI();
-    await loadDailySectionDefinitions();
-    await preloadDailyServerForMonth(currentYear, currentMonth);
-    renderCalendar();
-    renderSchedule();
+   function applyRoleUI() {
+    const m = isManagerOrAssistant();
+    $('managerTools').style.display = m ? 'flex' : 'none';
+    $('dailyTotalsRow').style.display = m ? 'flex' : 'none';
+    $('employeeLockNote').style.display = m ? 'none' : 'inline';
+    $('todayCard').classList.toggle('hidden', m);
+    $('employeeTimeoffBar').classList.toggle('hidden', m);
+    $('managerPanelGrid').classList.toggle('hidden', !m);
+    $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
+    const settingsBtn = $('staffingSettingsBtn');
+    if (settingsBtn) settingsBtn.style.display = isManager() ? 'inline-flex' : 'none';
+    renderTimeoffRequestsPanel();
+    renderEmployeeRolesPanel();
 }
-
 /* ---------------- WIRING ---------------- */
+    $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
+$('coveragePublishBtn').addEventListener('click', () => {
+    const cb = coveragePublishCallback;
+    if (cb) cb();
+});
+$('staffingSettingsBtn').addEventListener('click', openStaffingSettings);
+$('cancelStaffingSettingsBtn').addEventListener('click', closeStaffingSettings);
+$('saveStaffingSettingsBtn').addEventListener('click', saveStaffingSettings);
 $('viewDeletedUsersBtn').addEventListener('click', openDeletedUsersPopup);
 $('cancelDeleteUserBtn').addEventListener('click', closeDeleteUserPopup);
 $('confirmDeleteUserBtn').addEventListener('click', confirmDeleteUser);
