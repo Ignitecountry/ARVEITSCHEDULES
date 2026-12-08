@@ -185,8 +185,7 @@
         .invite-link-box .link-text { color:#1e4a3b; font-weight:500; word-break:break-all; flex:1; }
         .invite-link-box .copy-btn { background:#1e4a3b; color:white; border:none; border-radius:20px; padding:4px 12px; font-size:.7rem; cursor:pointer; }
         .invite-link-box .copy-btn:hover { background:#143b2e; }
-        .role-row { display:flex; align-items:center; gap:12px; padding:10px 12px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:12px; margin-bottom:6px; font-size:.8rem; }
-        .role-toggles { display:flex; flex-direction:column; gap:4px; padding-right:10px; border-right:1px solid #e0eae4; min-width:100px; }
+.role-row { display:flex; align-items:flex-start; gap:12px; padding:10px 12px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:12px; margin-bottom:6px; font-size:.8rem; }        .role-toggles { display:flex; flex-direction:column; gap:4px; padding-right:10px; border-right:1px solid #e0eae4; min-width:100px; }
         .role-toggles label { display:flex; align-items:center; gap:5px; font-size:.7rem; color:#4b6b5e; cursor:pointer; white-space:nowrap; }
         .role-toggles input[type="checkbox"] { accent-color:#2a6b55; cursor:pointer; width:14px; height:14px; }
         .role-person { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
@@ -204,6 +203,40 @@
         .shift-editor-popup label, .event-editor-popup label, .timeoff-popup label, .broadcast-popup label, .notif-settings-popup label, .timeoff-list-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
         .shift-editor-popup input, .shift-editor-popup select, .event-editor-popup input, .event-editor-popup select, .timeoff-popup input, .timeoff-popup select, .timeoff-popup textarea, .broadcast-popup input, .broadcast-popup select, .broadcast-popup textarea, .notif-settings-popup input, .notif-settings-popup select, .notif-settings-popup textarea, .timeoff-list-popup input, .timeoff-list-popup select, .timeoff-list-popup textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
         .shift-editor-popup input:focus, .shift-editor-popup select:focus, .event-editor-popup input:focus, .event-editor-popup select:focus, .timeoff-popup input:focus, .timeoff-popup select:focus, .timeoff-popup textarea:focus, .broadcast-popup input:focus, .broadcast-popup select:focus, .broadcast-popup textarea:focus, .notif-settings-popup input:focus, .notif-settings-popup select:focus, .notif-settings-popup textarea:focus, .timeoff-list-popup input:focus, .timeoff-list-popup select:focus, .timeoff-list-popup textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
+        .delete-user-popup, .deleted-users-popup {
+    background:#fff;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,40,20,.2);
+    padding:20px;
+    border:1px solid #d0e2d9;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+    width:calc(100% - 32px);
+    max-width:460px;
+    display:none;
+    max-height:90vh;
+    overflow-y:auto;
+}
+.delete-user-popup.active, .deleted-users-popup.active { display:block; }
+.delete-user-popup h3, .deleted-users-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+.delete-user-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+.delete-user-popup textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; resize:vertical; }
+.delete-user-popup textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
+
+.role-person .role-email { font-size:.72rem; color:#4b6b5e; word-break:break-word; }
+.role-person .role-phone-display { font-size:.72rem; color:#4b6b5e; }
+.role-person .role-phone-display.missing { color:#a0b8ab; font-style:italic; }
+.role-delete-btn { background:transparent; color:#a1411c; border:1px solid #e0b8a0; border-radius:20px; padding:5px 12px; font-size:.7rem; font-weight:500; cursor:pointer; transition:.15s; white-space:nowrap; }
+.role-delete-btn:hover { background:#f8dede; }
+
+.deleted-user-item { background:#f8fbf9; border:1px solid #e0eae4; border-radius:12px; padding:10px 12px; margin-bottom:8px; font-size:.8rem; }
+.deleted-user-item .du-name { font-weight:600; color:#1e3f34; }
+.deleted-user-item .du-meta { font-size:.72rem; color:#6b7f78; margin-top:2px; }
+.deleted-user-item .du-reason { font-size:.75rem; color:#a1411c; margin-top:6px; background:#fdf6e3; border-left:3px solid #d4a74c; padding:6px 8px; border-radius:6px; }
+.deleted-user-item .du-restore { margin-top:8px; }
         .popup-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:6px; flex-wrap:wrap; }
         .repeat-options { background:#f4f9f6; border-radius:10px; padding:10px; margin-bottom:12px; border:1px solid #d0e2d9; }
         .repeat-options label { display:flex; align-items:center; gap:8px; font-size:.8rem; font-weight:500; color:#1e4a3b; margin-bottom:6px; }
@@ -587,10 +620,11 @@
             </div>
         </div>
 
-        <div class="panel-card" style="grid-column:1 / -1;">
-            <div class="panel-header">
-                <h3><i class="fas fa-users-cog"></i> Employee roles &amp; contact</h3>
-            </div>
+      <div class="panel-card" style="grid-column:1 / -1;">
+    <div class="panel-header">
+        <h3><i class="fas fa-users-cog"></i> Employee roles &amp; contact</h3>
+        <button class="btn-small btn-outline" id="viewDeletedUsersBtn"><i class="fas fa-user-slash"></i> Deleted users</button>
+    </div>
             <p style="font-size:0.8rem; color:#5b746a; margin-bottom:10px;">
                 Toggle FOH (Server) / BOH (Cook). When both are checked the job title becomes Cook/Server.
             </p>
@@ -713,7 +747,24 @@
         <button class="btn-small" id="saveDailyServerBtn">Save</button>
     </div>
 </div>
+<div class="delete-user-popup" id="deleteUserPopup">
+    <h3><i class="fas fa-user-slash"></i> Delete employee</h3>
+    <p id="deleteUserIntro" style="font-size:.85rem;color:#5b746a;margin-bottom:12px;"></p>
+    <label>Why are you deleting this user?</label>
+    <textarea id="deleteReasonInput" rows="3" placeholder="e.g. No longer employed, moved away, etc."></textarea>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelDeleteUserBtn">Cancel</button>
+        <button class="btn-small btn-danger" id="confirmDeleteUserBtn"><i class="fas fa-trash"></i> Delete user</button>
+    </div>
+</div>
 
+<div class="deleted-users-popup" id="deletedUsersPopup">
+    <h3><i class="fas fa-user-slash"></i> Deleted users</h3>
+    <div id="deletedUsersList"></div>
+    <div class="popup-actions">
+        <button class="btn-small" id="closeDeletedUsersBtn">Close</button>
+    </div>
+</div>
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
@@ -1959,6 +2010,12 @@ function renderEmployeeRolesPanel() {
     el.innerHTML = list.map(emp => {
         const types = emp.types || [];
         const job = emp.job || jobTitleFromTypes(types);
+        const phoneHtml = emp.phone
+            ? `<span class="role-phone-display"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.phone)}</span>`
+            : `<span class="role-phone-display missing"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>No phone on file</span>`;
+        const emailHtml = emp.email
+            ? `<span class="role-email"><i class="fas fa-envelope" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.email)}</span>`
+            : `<span class="role-email missing" style="color:#a0b8ab;font-style:italic;"><i class="fas fa-envelope" style="font-size:.65rem;margin-right:4px;"></i>No email on file</span>`;
         return `<div class="role-row" data-emp="${emp.id}">
             <div class="role-toggles">
                 <label><input type="checkbox" data-type="foh" ${types.includes('foh') ? 'checked' : ''}> FOH (Server)</label>
@@ -1967,9 +2024,10 @@ function renderEmployeeRolesPanel() {
             <div class="role-person">
                 <span class="role-name">${esc(emp.name)}</span>
                 <span class="role-job" data-job-label>${esc(job)}</span>
-                <input type="tel" class="role-phone-input" placeholder="+1 555 123 4567 (for SMS)" value="${esc(emp.phone || '')}">
-                <button class="role-phone-save" data-save-phone="${emp.id}">Save phone</button>
+                ${emailHtml}
+                ${phoneHtml}
             </div>
+            <button class="role-delete-btn" data-delete-user="${emp.id}"><i class="fas fa-user-slash"></i> Delete</button>
         </div>`;
     }).join('');
 
@@ -2003,20 +2061,115 @@ function renderEmployeeRolesPanel() {
         });
     });
 
-    el.querySelectorAll('[data-save-phone]').forEach(btn => {
+    el.querySelectorAll('[data-delete-user]').forEach(btn => {
+        btn.addEventListener('click', () => openDeleteUserPopup(btn.dataset.deleteUser));
+    });
+}
+/* ---------------- DELETE USER ---------------- */
+let pendingDeleteEmpId = null;
+
+function openDeleteUserPopup(empId) {
+    if (!isManager()) return showToast('Only managers can delete users', 'denied');
+    const emp = employees.find(e => e.id === empId);
+    if (!emp) return;
+    pendingDeleteEmpId = empId;
+    $('deleteUserIntro').innerHTML = `You are about to delete <strong>${esc(emp.name)}</strong>${emp.email ? ` (${esc(emp.email)})` : ''}. This will remove them from the schedule and active staff list. Their record will be kept in "Deleted users" for reference.`;
+    $('deleteReasonInput').value = '';
+    $('popupOverlay').classList.add('active');
+    $('deleteUserPopup').classList.add('active');
+    setTimeout(() => $('deleteReasonInput').focus(), 50);
+}
+function closeDeleteUserPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('deleteUserPopup').classList.remove('active');
+    pendingDeleteEmpId = null;
+}
+
+async function confirmDeleteUser() {
+    if (!pendingDeleteEmpId) return;
+    if (!isManager()) return showToast('Only managers can delete users', 'denied');
+    const reason = $('deleteReasonInput').value.trim();
+    if (!reason) return showToast('Please enter a reason for deleting this user', 'warning');
+    const emp = employees.find(e => e.id === pendingDeleteEmpId);
+    if (!emp) return;
+
+    // 1. Mark the profile as inactive and store the deletion reason
+    const { error } = await sb.from('profiles').update({
+        active: false,
+        deleted_at: new Date().toISOString(),
+        deleted_by: currentUser.id,
+        deletion_reason: reason
+    }).eq('id', emp.id);
+    if (error) return showToast('Could not delete user: ' + error.message, 'denied');
+
+    showToast(`Deleted ${emp.name}`, 'success');
+    closeDeleteUserPopup();
+
+    // 2. Refresh local state
+    employees = employees.filter(e => e.id !== emp.id);
+    renderSchedule();
+    renderEmployeeRolesPanel();
+    await loadTimeoff();
+    renderTimeoffRequestsPanel();
+    renderCalendar();
+}
+
+async function openDeletedUsersPopup() {
+    if (!isManagerOrAssistant()) return showToast('Only managers can view deleted users', 'denied');
+    $('deletedUsersList').innerHTML = '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i> Loading…</div>';
+    $('popupOverlay').classList.add('active');
+    $('deletedUsersPopup').classList.add('active');
+
+    let q = sb.from('profiles').select('*').eq('active', false).order('deleted_at', { ascending: false });
+    if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
+    const { data, error } = await q;
+    if (error) {
+        $('deletedUsersList').innerHTML = `<div class="empty-state"><i class="fas fa-exclamation-triangle"></i> Could not load: ${esc(error.message)}</div>`;
+        return;
+    }
+    const rows = data || [];
+    if (!rows.length) {
+        $('deletedUsersList').innerHTML = '<div class="empty-state"><i class="fas fa-user-check"></i> No deleted users</div>';
+        return;
+    }
+    $('deletedUsersList').innerHTML = rows.map(r => {
+        const when = r.deleted_at ? new Date(r.deleted_at).toLocaleString('en-US', { month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' }) : 'Unknown';
+        return `<div class="deleted-user-item">
+            <div class="du-name">${esc(r.name || 'Unknown')}</div>
+            <div class="du-meta">${esc(r.email || '')}${r.phone ? ' · ' + esc(r.phone) : ''}</div>
+            <div class="du-meta">Deleted ${esc(when)}</div>
+            ${r.deletion_reason ? `<div class="du-reason"><strong>Reason:</strong> ${esc(r.deletion_reason)}</div>` : ''}
+            <div class="du-restore">
+                <button class="btn-small btn-outline" data-restore-user="${r.id}"><i class="fas fa-undo"></i> Restore</button>
+            </div>
+        </div>`;
+    }).join('');
+
+    $('deletedUsersList').querySelectorAll('[data-restore-user]').forEach(btn => {
         btn.addEventListener('click', async () => {
-            const empId = btn.dataset.savePhone;
-            const input = btn.parentElement.querySelector('.role-phone-input');
-            const phone = input.value.trim();
-            const { error } = await sb.from('profiles').update({ phone: phone || null }).eq('id', empId);
-            if (error) return showToast('Could not save phone: ' + error.message, 'denied');
-            const emp = employees.find(e => e.id === empId);
-            if (emp) emp.phone = phone;
-            showToast('Phone saved');
+            if (!isManager()) return showToast('Only managers can restore users', 'denied');
+            const id = btn.dataset.restoreUser;
+            const { error } = await sb.from('profiles').update({
+                active: true,
+                deleted_at: null,
+                deleted_by: null,
+                deletion_reason: null
+            }).eq('id', id);
+            if (error) return showToast('Could not restore: ' + error.message, 'denied');
+            showToast('User restored', 'success');
+            await loadEmployees();
+            renderSchedule();
+            renderEmployeeRolesPanel();
+            openDeletedUsersPopup();
         });
     });
 }
+function closeDeletedUsersPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('deletedUsersPopup').classList.remove('active');
+}
 
+    
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
     const firstName = $('inviteFirstNameInput').value.trim();
@@ -2115,7 +2268,11 @@ async function initApp() {
 }
 
 /* ---------------- WIRING ---------------- */
-$('manualNotifyBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Email team', email: true, sms: false }));
+$('viewDeletedUsersBtn').addEventListener('click', openDeletedUsersPopup);
+$('cancelDeleteUserBtn').addEventListener('click', closeDeleteUserPopup);
+$('confirmDeleteUserBtn').addEventListener('click', confirmDeleteUser);
+$('closeDeletedUsersBtn').addEventListener('click', closeDeletedUsersPopup);
+    $('manualNotifyBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Email team', email: true, sms: false }));
 $('manualSmsBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Text team', email: false, sms: true }));
 $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
 $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
@@ -2160,6 +2317,8 @@ $('popupOverlay').addEventListener('click', () => {
     closeBroadcastPopup();
     closeNotifSettings();
     closeTimeoffListPopup();
+    closeDeleteUserPopup();
+    closeDeletedUsersPopup();
     $('dailyServerPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 });
