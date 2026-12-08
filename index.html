@@ -246,7 +246,7 @@
             .employee-timeoff-bar .info { font-size:.75rem; }
         }
         @media (max-width:380px) { .brand h1 { font-size:1.15rem; } .shifts-table { min-width:560px; } .cal-day-name { font-size:.5rem; } }
-        /* ---- Daily server assignments (add-on) ---- */
+        /* ---- Daily server assignments ---- */
         .daily-server-square {
             position: absolute;
             bottom: 3px;
@@ -545,7 +545,7 @@
         <option value="Line Cook/Cook">Line Cook/Cook</option>
         <option value="Server">Server</option>
         <option value="Server/Prep">Server/Prep</option>
-        <option value="Prep Cook">Prep Cookr</option>
+        <option value="Prep Cook">Prep Cook</option>
     </select>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelShiftBtn">Cancel</button>
@@ -634,7 +634,6 @@
     </div>
 </div>
 
-<!-- NEW: Daily server assignment popup -->
 <div class="daily-server-popup" id="dailyServerPopup">
     <h3><i class="fas fa-clipboard-list"></i> Daily server assignments</h3>
     <p id="dailyServerDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
@@ -670,11 +669,11 @@ const mondayOf = d => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate(
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function groupForPosition(pos) {
-    const p = String(pos || '').toLowerCase();
-    if (p === 'server' || p === 'Server/Prep') return 'foh';
-    if (p === 'Cook' || p === 'Prep cook' || p === 'Line cook' || p === 'Line Cook/Cook') return 'boh';
+    const p = String(pos || '').toLowerCase().trim();
+    if (p === 'server' || p === 'server/prep') return 'foh';
+    if (p === 'cook' || p === 'prep cook' || p === 'line cook' || p === 'line cook/cook') return 'boh';
     return 'foh';
-}  
+}
 function jobTitleFromTypes(types) {
     const hasFoh = types.includes('foh');
     const hasBoh = types.includes('boh');
@@ -687,7 +686,7 @@ function positionOptionsForTypes(types) {
     const hasFoh = types.includes('foh');
     const hasBoh = types.includes('boh');
     if (hasFoh && hasBoh) return ['Cook', 'Server', 'Server/Prep', 'Prep Cook', 'Line Cook', 'Line Cook/Cook'];
-    if (hasBoh) return ['Cook', 'Line Cook', 'Cook', 'Line Cook/Cook', 'Prep Cook'];
+    if (hasBoh) return ['Cook', 'Line Cook', 'Line Cook/Cook', 'Prep Cook'];
     return ['Server', 'Server/Prep'];
 }
 
@@ -1000,7 +999,9 @@ $('logoutBtn').addEventListener('click', () => sb.auth.signOut());
 /* ---------------- DATA LOADERS ---------------- */
 
 async function loadEmployees() {
-    const { data, error } = await sb.from('profiles').select('*').eq('active', true).order('name');
+    let q = sb.from('profiles').select('*').eq('active', true).order('name');
+    if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
+    const { data, error } = await q;
     if (error) { showToast('Could not load employees: ' + error.message, 'denied'); return; }
     employees = (data || []).map(p => {
         const types = Array.isArray(p.types) && p.types.length ? p.types : (p.type ? [p.type] : []);
@@ -1014,7 +1015,11 @@ async function loadEmployees() {
     });
 }
 async function loadWeekShifts() {
-    const { data, error } = await sb.from('shifts').select('*').gte('shift_date', ymd(weekStartDate)).lte('shift_date', ymd(addDays(weekStartDate, 6)));
+    let q = sb.from('shifts').select('*')
+        .gte('shift_date', ymd(weekStartDate))
+        .lte('shift_date', ymd(addDays(weekStartDate, 6)));
+    if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
+    const { data, error } = await q;
     if (error) return showToast(error.message, 'denied');
     employees.forEach(e => e.shifts = Array.from({ length: 7 }, () => []));
     (data || []).forEach(r => {
@@ -1038,11 +1043,14 @@ async function loadTodayShift() {
     }).sort((a,b) => a.start.localeCompare(b.start));
 }
 async function loadEvents() {
-    const { data } = await sb.from('events').select('*');
+    let q = sb.from('events').select('*');
+    if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
+    const { data } = await q;
     calendarEvents = (data || []).map(r => ({ id: r.id, title: r.title, repeat: r.repeat, date: parseYmd(r.event_date), originDate: parseYmd(r.event_date) }));
 }
 async function loadTimeoff() {
-    const query = sb.from('timeoff').select('*, profiles(name)');
+    let query = sb.from('timeoff').select('*, profiles(name)');
+    if (currentUser?.companyId) query = query.eq('company_id', currentUser.companyId);
     const { data } = isManagerOrAssistant() ? await query : await query.eq('user_id', currentUser.id);
     timeoffRequests = (data || []).map(r => ({
         id: r.id, empId: r.user_id, empName: r.profiles?.name || '',
@@ -1226,14 +1234,46 @@ async function saveEvent() {
 }
 
 /* ================= DAILY SERVER ASSIGNMENTS ================= */
-const DAILY_SECTIONS = [
-    { key: 'breakfast', label: 'Breakfast', fields: ['Option 1:', 'Option 2:', 'Option 3:'] },
-    { key: 'lunch', label: 'Lunch', fields: ['Option 1:', 'Option 2:', 'Option 3:', 'Option 4:'] },
-    { key: 'dinner', label: 'Dinner', fields: ['Option 1:', 'Option 2:', 'Option 3:', 'Option 4:'] }
+
+let dailySections = [];
+let dailySectionDefaults = {};
+
+const FALLBACK_SECTIONS = [
+    { key: 'breakfast', label: 'Breakfast', fields: ['Option 1', 'Option 2', 'Option 3'] },
+    { key: 'lunch',     label: 'Lunch',     fields: ['Option 1', 'Option 2', 'Option 3', 'Option 4'] },
+    { key: 'dinner',    label: 'Dinner',    fields: ['Option 1', 'Option 2', 'Option 3', 'Option 4'] }
 ];
 
-function dailyKey(section, field, suffix) {
-    return `${section}.${field.replace(/\s+/g, '_')}.${suffix}`;
+function fieldSlug(field) { return String(field).replace(/\s+/g, '_'); }
+
+async function loadDailySectionDefinitions() {
+    dailySections = [];
+    dailySectionDefaults = {};
+    if (!currentUser?.companyId) {
+        dailySections = FALLBACK_SECTIONS.map(s => ({ ...s, fields: [...s.fields] }));
+        return;
+    }
+    const { data, error } = await sb
+        .from('daily_server_sections')
+        .select('*')
+        .eq('company_id', currentUser.companyId)
+        .order('sort_order', { ascending: true });
+    if (error || !data || !data.length) {
+        dailySections = FALLBACK_SECTIONS.map(s => ({ ...s, fields: [...s.fields] }));
+        return;
+    }
+    dailySections = data.map(row => ({
+        id: row.id,
+        key: row.section_key,
+        label: row.label || row.section_key,
+        fields: Array.isArray(row.field_names) ? [...row.field_names] : [],
+        defaultServers: row.default_servers || {}
+    }));
+    dailySections.forEach(sec => {
+        (sec.defaultServers || {}) && Object.keys(sec.defaultServers).forEach(slug => {
+            dailySectionDefaults[`${sec.key}.${slug}`] = sec.defaultServers[slug];
+        });
+    });
 }
 
 async function preloadDailyServerForMonth(year, month) {
@@ -1252,35 +1292,39 @@ async function preloadDailyServerForMonth(year, month) {
 function openDailyServerPopup(dateStr) {
     if (!isManagerOrAssistant()) return;
     currentDailyDate = dateStr;
-// Only servers who have at least one FOH shift on that specific day
-const dateObj = parseYmd(dateStr);
-const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
-const serversOnDuty = employees.filter(e => {
-    if (!(e.types || []).includes('foh')) return false;
-    const dayShifts = e.shifts[dayIdx] || [];
-    return dayShifts.some(s => groupForPosition(s.position) === 'foh');
-});
 
-// Fall back to all FOH if nobody is scheduled that day — otherwise the dropdown is empty
-const servers = serversOnDuty.length ? serversOnDuty : employees.filter(e => (e.types || []).includes('foh'));    const canEditLabels = isManager();
+    const dateObj = parseYmd(dateStr);
+    const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
+    const serversOnDuty = employees.filter(e => {
+        if (!(e.types || []).includes('foh')) return false;
+        const dayShifts = e.shifts[dayIdx] || [];
+        return dayShifts.some(s => groupForPosition(s.position) === 'foh');
+    });
+    const servers = serversOnDuty.length
+        ? serversOnDuty
+        : employees.filter(e => (e.types || []).includes('foh'));
+
+    const canEditLabels = isManager();
     const saved = dailyServerCache[dateStr] || {};
 
     $('dailyServerDateLabel').innerText = formatDateShort(parseYmd(dateStr));
 
-    $('dailyServerSections').innerHTML = DAILY_SECTIONS.map(sec => `
+    $('dailyServerSections').innerHTML = dailySections.map(sec => `
         <div class="daily-server-section">
-            <h4>${sec.label}</h4>
-            ${sec.fields.map(f => {
-                const labelKey = dailyKey(sec.key, f, 'label');
-                const serverKey = dailyKey(sec.key, f, 'server');
+            <h4>${esc(sec.label)}</h4>
+            ${(sec.fields || []).map(f => {
+                const slug = fieldSlug(f);
+                const labelKey = `${sec.key}.${slug}.label`;
+                const serverKey = `${sec.key}.${slug}.server`;
                 const labelVal = saved[labelKey] || f;
-                const serverVal = saved[serverKey] || '';
+                const defaultServer = dailySectionDefaults[`${sec.key}.${slug}`] || '';
+                const serverVal = (serverKey in saved) ? (saved[serverKey] || '') : defaultServer;
                 return `
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
                     <input type="text" class="label-edit" data-label-key="${labelKey}"
                            value="${esc(labelVal)}" ${canEditLabels ? '' : 'disabled'}
-                           title="${canEditLabels ? 'Edit label' : 'Only managers can edit this label'}">
+                           title="${canEditLabels ? 'Edit label (applies to all future days)' : 'Only managers can edit this label'}">
                     <select data-server-key="${serverKey}">
                         <option value="">— select server —</option>
 ${(() => {
@@ -1310,35 +1354,36 @@ async function saveDailyServer() {
     if (!isManagerOrAssistant()) return;
     const payload = {};
 
-    // Managers: collect edited labels and remember which ones changed
-    const labelChanges = []; // [{ sectionKey, oldField, newLabel }]
+    const labelEdits = [];
     document.querySelectorAll('[data-label-key]').forEach(inp => {
         if (inp.disabled) return;
         payload[inp.dataset.labelKey] = inp.value.trim();
-
-        // The key is "section.Field_Name.label". Recover the section and the original field name.
         const parts = inp.dataset.labelKey.split('.');
         if (parts.length === 3) {
-            const [sectionKey, fieldSlug] = parts;
-            const originalField = fieldSlug.replace(/_/g, ' ');
+            const [sectionKey, slug] = parts;
+            const sec = dailySections.find(s => s.key === sectionKey);
+            const originalField = sec?.fields.find(f => fieldSlug(f) === slug) || slug.replace(/_/g, ' ');
             const newLabel = inp.value.trim();
             if (newLabel && newLabel !== originalField) {
-                labelChanges.push({ sectionKey, oldField: originalField, newLabel });
+                labelEdits.push({ sectionKey, slug, originalField, newLabel });
             }
         }
     });
 
-    // Assistants can't edit labels; keep whatever was already saved for this day
+    const serverEdits = [];
+    document.querySelectorAll('[data-server-key]').forEach(sel => {
+        payload[sel.dataset.serverKey] = sel.value;
+        const parts = sel.dataset.serverKey.split('.');
+        if (parts.length === 3) {
+            serverEdits.push({ sectionKey: parts[0], slug: parts[1], serverName: sel.value });
+        }
+    });
+
     const existing = dailyServerCache[currentDailyDate] || {};
     Object.keys(existing).forEach(k => {
         if (!(k in payload) && k.endsWith('.label')) payload[k] = existing[k];
     });
 
-    document.querySelectorAll('[data-server-key]').forEach(sel => {
-        payload[sel.dataset.serverKey] = sel.value;
-    });
-
-    // 1. Save this day's assignments
     const { error } = await sb.from('daily_info').upsert({
         info_date: currentDailyDate,
         company_id: currentUser.companyId,
@@ -1346,33 +1391,84 @@ async function saveDailyServer() {
         updated_by: currentUser.id,
     }, { onConflict: 'info_date,company_id' });
     if (error) return showToast(error.message, 'denied');
-
     dailyServerCache[currentDailyDate] = payload;
 
-    // 2. Managers: also update the section definition so future days inherit the rename
-    if (isManager() && labelChanges.length) {
-        for (const change of labelChanges) {
-            const section = dailySections.find(s => s.key === change.sectionKey);
-            if (!section) continue;
-
-            // Match the old field name case-insensitively (DB stored e.g. "Room Trays", UI slug is "Room_Trays")
-            const idx = section.fields.findIndex(f => f.toLowerCase() === change.oldField.toLowerCase());
+    if (isManager() && (labelEdits.length || serverEdits.length)) {
+        for (const edit of labelEdits) {
+            const sec = dailySections.find(s => s.key === edit.sectionKey);
+            if (!sec || !sec.id) continue;
+            const idx = sec.fields.findIndex(f => fieldSlug(f) === edit.slug);
             if (idx === -1) continue;
-
-            const newFields = [...section.fields];
-            newFields[idx] = change.newLabel;
-
+            const newFields = [...sec.fields];
+            newFields[idx] = edit.newLabel;
             const { error: secErr } = await sb
                 .from('daily_server_sections')
                 .update({ field_names: newFields })
-                .eq('id', section.id);
-
+                .eq('id', sec.id);
             if (secErr) {
                 console.error('Could not update section defaults:', secErr);
                 showToast('Day saved, but could not update default label: ' + secErr.message, 'warning');
             } else {
-                // Keep the local cache in sync so subsequent popups show the new label
-                section.fields = newFields;
+                sec.fields = newFields;
+                const defaultKey = `${sec.key}.${edit.slug}`;
+                if (dailySectionDefaults[defaultKey] !== undefined) delete dailySectionDefaults[defaultKey];
+            }
+        }
+
+        const touchedSections = new Set(serverEdits.map(e => e.sectionKey));
+        for (const sectionKey of touchedSections) {
+            const sec = dailySections.find(s => s.key === sectionKey);
+            if (!sec || !sec.id) continue;
+            const defaults = { ...(sec.defaultServers || {}) };
+            serverEdits
+                .filter(e => e.sectionKey === sectionKey)
+                .forEach(e => {
+                    if (e.serverName) defaults[e.slug] = e.serverName;
+                    else delete defaults[e.slug];
+                });
+            const { error: secErr } = await sb
+                .from('daily_server_sections')
+                .update({ default_servers: defaults })
+                .eq('id', sec.id);
+            if (secErr) {
+                console.error('Could not update default servers:', secErr);
+                showToast('Day saved, but could not set default server: ' + secErr.message, 'warning');
+            } else {
+                sec.defaultServers = defaults;
+                Object.keys(defaults).forEach(slug => {
+                    dailySectionDefaults[`${sectionKey}.${slug}`] = defaults[slug];
+                });
+            }
+        }
+
+        const todayStr = ymd(today);
+        const futureDates = Object.keys(dailyServerCache).filter(d => d > todayStr);
+        if (futureDates.length) {
+            const serverKeysToClear = serverEdits.map(e => `${e.sectionKey}.${e.slug}.server`);
+            const updates = [];
+            for (const d of futureDates) {
+                const dayData = { ...(dailyServerCache[d] || {}) };
+                let changed = false;
+                serverKeysToClear.forEach(k => {
+                    if (k in dayData) {
+                        delete dayData[k];
+                        changed = true;
+                    }
+                });
+                if (changed) {
+                    updates.push({ info_date: d, company_id: currentUser.companyId, data: dayData });
+                }
+            }
+            if (updates.length) {
+                const { error: updErr } = await sb
+                    .from('daily_info')
+                    .upsert(updates, { onConflict: 'info_date,company_id' });
+                if (updErr) {
+                    console.error('Could not clear future server overrides:', updErr);
+                    showToast('Defaults updated, but some future overrides could not be cleared.', 'warning');
+                } else {
+                    updates.forEach(u => { dailyServerCache[u.info_date] = u.data; });
+                }
             }
         }
     }
@@ -1382,6 +1478,7 @@ async function saveDailyServer() {
     renderCalendar();
     showToast('Saved', 'success');
 }
+
 /* ---------------- SHIFTS ---------------- */
 
 function getEffectiveShifts(emp, dayIdx) {
