@@ -1481,6 +1481,15 @@ async function saveDailyServer() {
 
 /* ---------------- SHIFTS ---------------- */
 
+function shiftsEqual(a, b) {
+    if (!a && !b) return true;
+    if (!a || !b) return false;
+    if (a.id && b.id) return a.id === b.id
+        && a.start === b.start && a.end === b.end && a.position === b.position;
+    return a.start === b.start && a.end === b.end
+        && a.position === b.position && a.hours === b.hours;
+}
+
 function getEffectiveShifts(emp, dayIdx) {
     const key = weekKey(weekStartDate);
     if (pendingWeeks.has(key)) {
@@ -1516,7 +1525,7 @@ function renderGroupTable(tbody, group, groupKey) {
                 visible.forEach(({ s: shift, idx }) => {
                     const block = document.createElement('div');
                     const orig = origShifts[idx];
-                    const isPending = hasPending && JSON.stringify(shift) !== JSON.stringify(orig);
+                    const isPending = hasPending && !shiftsEqual(shift, orig);
                     block.className = 'shift-block' + (isPending ? ' pending' : '');
                     block.dataset.empId = emp.id;
                     block.dataset.dayIdx = d;
@@ -1769,7 +1778,11 @@ async function approveAllChanges() {
             });
         });
     });
-    let r = await sb.from('shifts').delete().gte('shift_date', ymd(weekStartDate)).lte('shift_date', ymd(addDays(weekStartDate, 6)));
+    let del = sb.from('shifts').delete()
+        .gte('shift_date', ymd(weekStartDate))
+        .lte('shift_date', ymd(addDays(weekStartDate, 6)));
+    if (currentUser?.companyId) del = del.eq('company_id', currentUser.companyId);
+    let r = await del;
     if (!r.error && rows.length) r = await sb.from('shifts').insert(rows);
     if (r.error) return showToast('Could not save: ' + r.error.message, 'denied');
     pendingWeeks.delete(key);
@@ -2027,6 +2040,7 @@ async function initApp() {
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
     applyRoleUI();
+    await loadDailySectionDefinitions();
     await preloadDailyServerForMonth(currentYear, currentMonth);
     renderCalendar();
     renderSchedule();
