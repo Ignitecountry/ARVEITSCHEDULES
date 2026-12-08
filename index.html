@@ -2027,7 +2027,9 @@ async function saveStaffingSettings() {
     closeStaffingSettings();
     showToast(`Minimums set to ${foh} FOH / ${boh} BOH per day`, 'success');
 }
-    
+
+/* ---------------- SCHEDULE PUBLISH ---------------- */
+
 async function approveAllChanges() {
     if (!isManagerOrAssistant()) return;
     const key = weekKey(weekStartDate); if (!pendingWeeks.has(key)) return;
@@ -2225,6 +2227,7 @@ function renderEmployeeRolesPanel() {
         btn.addEventListener('click', () => openDeleteUserPopup(btn.dataset.deleteUser));
     });
 }
+
 /* ---------------- DELETE USER ---------------- */
 let pendingDeleteEmpId = null;
 
@@ -2253,7 +2256,6 @@ async function confirmDeleteUser() {
     const emp = employees.find(e => e.id === pendingDeleteEmpId);
     if (!emp) return;
 
-    // 1. Mark the profile as inactive and store the deletion reason
     const { error } = await sb.from('profiles').update({
         active: false,
         deleted_at: new Date().toISOString(),
@@ -2265,7 +2267,6 @@ async function confirmDeleteUser() {
     showToast(`Deleted ${emp.name}`, 'success');
     closeDeleteUserPopup();
 
-    // 2. Refresh local state
     employees = employees.filter(e => e.id !== emp.id);
     renderSchedule();
     renderEmployeeRolesPanel();
@@ -2329,7 +2330,6 @@ function closeDeletedUsersPopup() {
     $('deletedUsersPopup').classList.remove('active');
 }
 
-    
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
     const firstName = $('inviteFirstNameInput').value.trim();
@@ -2414,13 +2414,22 @@ async function saveNotifSettings() {
     showToast('Notification preferences saved');
 }
 
+/* ---------------- INIT ---------------- */
 async function initApp() {
     await loadEmployees();
     await Promise.all([
         loadWeekShifts(), loadEvents(), loadTimeoff(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
-    ]);}
-   function applyRoleUI() {
+    ]);
+    applyRoleUI();
+    try { await loadStaffingMinimums(); } catch (e) { console.warn('loadStaffingMinimums failed', e); }
+    try { await loadDailySectionDefinitions(); } catch (e) { console.warn('loadDailySectionDefinitions failed', e); }
+    try { await preloadDailyServerForMonth(currentYear, currentMonth); } catch (e) { console.warn('preloadDailyServerForMonth failed', e); }
+    renderCalendar();
+    renderSchedule();
+}
+
+function applyRoleUI() {
     const m = isManagerOrAssistant();
     $('managerTools').style.display = m ? 'flex' : 'none';
     $('dailyTotalsRow').style.display = m ? 'flex' : 'none';
@@ -2434,8 +2443,9 @@ async function initApp() {
     renderTimeoffRequestsPanel();
     renderEmployeeRolesPanel();
 }
+
 /* ---------------- WIRING ---------------- */
-    $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
+$('coverageFixBtn').addEventListener('click', closeCoveragePopup);
 $('coveragePublishBtn').addEventListener('click', () => {
     const cb = coveragePublishCallback;
     if (cb) cb();
@@ -2447,7 +2457,7 @@ $('viewDeletedUsersBtn').addEventListener('click', openDeletedUsersPopup);
 $('cancelDeleteUserBtn').addEventListener('click', closeDeleteUserPopup);
 $('confirmDeleteUserBtn').addEventListener('click', confirmDeleteUser);
 $('closeDeletedUsersBtn').addEventListener('click', closeDeletedUsersPopup);
-    $('manualNotifyBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Email team', email: true, sms: false }));
+$('manualNotifyBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Email team', email: true, sms: false }));
 $('manualSmsBtn').addEventListener('click', () => openBroadcastPopup({ title: 'Text team', email: false, sms: true }));
 $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
 $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
@@ -2494,6 +2504,8 @@ $('popupOverlay').addEventListener('click', () => {
     closeTimeoffListPopup();
     closeDeleteUserPopup();
     closeDeletedUsersPopup();
+    closeCoveragePopup();
+    closeStaffingSettings();
     $('dailyServerPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 });
