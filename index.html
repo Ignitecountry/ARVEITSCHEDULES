@@ -936,13 +936,21 @@ function isManager() { return currentUser && currentUser.role === 'manager'; }
 const loginMsg = t => { $('loginMsg').innerText = t || ''; };
 
 function calcHours(start, end) {
-    if (!start || !end) return { raw:0, hours:0, lunch:false };
+    if (!start || !end) return { raw: 0, hours: 0, lunch: false, invalid: true };
     const [sh, sm] = start.split(':').map(Number);
     const [eh, em] = end.split(':').map(Number);
-    let raw = (eh + em/60) - (sh + sm/60);
-    if (raw <= 0) raw += 24;
+    let raw = (eh + em / 60) - (sh + sm / 60);
+
+    if (raw === 0) return { raw: 0, hours: 0, lunch: false, invalid: true };
+    if (raw < 0) raw += 24;
+
     const lunch = raw > 6;
-    return { raw: Math.round(raw*100)/100, hours: Math.round((raw - (lunch ? 0.5 : 0))*10)/10, lunch };
+    return {
+        raw: Math.round(raw * 100) / 100,
+        hours: Math.round((raw - (lunch ? 0.5 : 0)) * 10) / 10,
+        lunch,
+        invalid: false
+    };
 }
 function timeoffOccursOn(req, date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -966,11 +974,37 @@ async function api(body) {
 }
 
 async function broadcastNotify({ email, sms, subject, message }) {
-    if (email) await api({ action: 'notify', subject: subject || 'Arveit Schedules update', message });
-    if (sms) await api({ action: 'sms', to: 'team', message });
+    let emailOk = null, smsOk = null;
+
+    if (email) {
+        const r = await api({ action: 'notify', subject: subject || 'Arveit Schedules update', message });
+        emailOk = !!(r && (r.ok === true || r.success === true));
+    }
+    if (sms) {
+        const r = await api({ action: 'sms', to: 'team', message });
+        smsOk = !!(r && (r.ok === true || r.success === true));
+    }
+
+    const requested = [];
+    if (email) requested.push({ channel: 'email', ok: emailOk });
+    if (sms) requested.push({ channel: 'SMS', ok: smsOk });
+
+    if (!requested.length) return;
+
+    const anyOk = requested.some(r => r.ok);
+    const anyFail = requested.some(r => r.ok === false);
+
     if (isManagerOrAssistant()) {
-        $('notifText').innerText = message;
-        showToast('Sent' + (email ? ' via email' : '') + (sms ? (email ? ' and SMS' : ' via SMS') : ''));
+        if (anyOk) $('notifText').innerText = message;
+        if (anyOk && !anyFail) {
+            const labels = requested.filter(r => r.ok).map(r => r.channel).join(' and ');
+            showToast(`Sent via ${labels}`);
+        } else if (anyOk && anyFail) {
+            const failed = requested.filter(r => r.ok === false).map(r => r.channel).join(', ');
+            showToast(`Sent, but ${failed} failed`, 'warning');
+        } else {
+            showToast('Message could not be sent', 'denied');
+        }
     }
 }
 
@@ -1282,6 +1316,10 @@ function applyRoleUI() {
     $('employeeTimeoffBar').classList.toggle('hidden', m);
     $('managerPanelGrid').classList.toggle('hidden', !m);
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
+    const settingsBtn = $('staffingSettingsBtn');
+    if (settingsBtn) settingsBtn.style.display = isManager() ? 'inline-flex' : 'none';
+    const lunchBtn = $('lunchSettingsBtn');
+    if (lunchBtn) lunchBtn.style.display = isManager() ? 'inline-flex' : 'none';
     renderTimeoffRequestsPanel();
     renderEmployeeRolesPanel();
 }
@@ -1529,12 +1567,8 @@ function openDailyServerPopup(dateStr) {
                 const labelKey = `${sec.key}.${slug}.label`;
                 const serverKey = `${sec.key}.${slug}.server`;
                 const labelVal = saved[labelKey] || f;
-
-                // ▼▼▼ THIS IS THE CODE YOU'RE LOOKING FOR ▼▼▼
                 const defaultServer = dailySectionDefaults[`${sec.key}.${slug}`] || '';
                 const serverVal = (serverKey in saved) ? (saved[serverKey] || '') : defaultServer;
-                // ▲▲▲
-
                 return `
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
@@ -1571,7 +1605,6 @@ async function saveDailyServer() {
     if (!isManagerOrAssistant()) return;
     const payload = {};
 
-    // Collect labels (manager-editable) and server selections
     const labelEdits = [];
     document.querySelectorAll('[data-label-key]').forEach(inp => {
         if (inp.disabled) return;
@@ -1602,7 +1635,6 @@ async function saveDailyServer() {
         if (!(k in payload) && k.endsWith('.label')) payload[k] = existing[k];
     });
 
-    // 1. Save this day's assignments
     const { error } = await sb.from('daily_info').upsert({
         info_date: currentDailyDate,
         company_id: currentUser.companyId,
@@ -1612,9 +1644,7 @@ async function saveDailyServer() {
     if (error) return showToast(error.message, 'denied');
     dailyServerCache[currentDailyDate] = payload;
 
-    // 2. Managers: propagate label AND server changes to all future days
     if (isManager() && (labelEdits.length || serverEdits.length)) {
-        // --- 2a. Label changes → update section definition ---
         for (const edit of labelEdits) {
             const sec = dailySections.find(s => s.key === edit.sectionKey);
             if (!sec || !sec.id) continue;
@@ -1634,7 +1664,6 @@ async function saveDailyServer() {
             }
         }
 
-        // --- 2b. Server selections → become the new default for future days ---
         const touchedSections = new Set(serverEdits.map(e => e.sectionKey));
         for (const sectionKey of touchedSections) {
             const sec = dailySections.find(s => s.key === sectionKey);
@@ -1661,8 +1690,6 @@ async function saveDailyServer() {
             }
         }
 
-        // --- 2c. Clear stale per-day server overrides on ALL future dates ---
-        // Query the DB directly (not just the cache) so future months are covered.
         const serverKeysToClear = serverEdits.map(e => `${e.sectionKey}.${e.slug}.server`);
         if (serverKeysToClear.length) {
             const todayStr = ymd(today);
@@ -1710,6 +1737,7 @@ async function saveDailyServer() {
     renderCalendar();
     showToast('Saved', 'success');
 }
+
 /* ---------------- SHIFTS ---------------- */
 
 function shiftsEqual(a, b) {
@@ -1783,6 +1811,7 @@ function renderGroupTable(tbody, group, groupKey) {
         tbody.appendChild(tr);
     });
 }
+
 let dragPayload = null;
 function attachDragHandlers(block) {
     block.addEventListener('dragstart', e => {
@@ -1904,7 +1933,7 @@ function updateTodayCard() {
     $('todayDateStr').innerText = today.toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric' });
     if (todayShift && todayShift.length) {
         $('todayShiftInfo').innerHTML = todayShift.map(s =>
-            `<div class="shift-time">${formatTime(s.start)} – ${formatTime(s.end)}</div><div class="shift-position">${esc(s.position)} · ${s.hours} hrs${s.lunch ? ' (lunch −0.5)' : ''}</div>`
+            `<div class="shift-time">${formatTime(s.start)} – ${formatTime(s.end)}</div><div class="shift-position">${esc(s.position)} · ${s.hours} hrs</div>`
         ).join('<hr style="border:none;border-top:1px solid rgba(255,255,255,.25);margin:6px 0;">');
     } else {
         $('todayShiftInfo').innerHTML = '<div class="no-shift">No shift today</div>';
@@ -1926,7 +1955,7 @@ function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
     if (shifts.length > 1) {
         listEl.style.display = 'block';
         listEl.innerHTML = `<h4>Shifts on this day (${shifts.length})</h4>` +
-            shifts.map((s, i) => `<div class="shift-list-item"><span>${formatTime(s.start)}–${formatTime(s.end)} · ${esc(s.position)} · ${s.hours}h${s.lunch?' (lunch)':''}</span>${i !== shiftIdx ? `<button data-edit-idx="${i}">Edit</button>` : '<em style="color:#7c9188;font-size:.65rem;">editing</em>'}</div>`).join('');
+            shifts.map((s, i) => `<div class="shift-list-item"><span>${formatTime(s.start)}–${formatTime(s.end)} · ${esc(s.position)} · ${s.hours}h</span>${i !== shiftIdx ? `<button data-edit-idx="${i}">Edit</button>` : '<em style="color:#7c9188;font-size:.65rem;">editing</em>'}</div>`).join('');
         listEl.querySelectorAll('[data-edit-idx]').forEach(b => {
             b.addEventListener('click', () => openShiftEditor(empId, dayIdx, +b.dataset.editIdx, groupKey));
         });
@@ -1969,7 +1998,7 @@ function saveShift() {
     const start = $('shiftStart').value, end = $('shiftEnd').value;
     if (!start || !end) return showToast('Please enter both start and end times');
     const c = calcHours(start, end);
-    if (c.raw <= 0) return showToast('End time must be after start time');
+    if (c.invalid) return showToast('Start and end times cannot be the same');
     const cur = getEffectiveShifts(employees.find(e => e.id === editingEmpId), editingDayIdx);
     stageShiftChange(editingEmpId, editingDayIdx, editingShiftRowId, {
         id: editingShiftRowId !== null ? (cur[editingShiftRowId]?.id || null) : null,
@@ -1989,29 +2018,35 @@ $('addAnotherShiftBtn').addEventListener('click', () => {
     openShiftEditor(editingEmpId, editingDayIdx, null, editingGroupKey);
 });
 
-
-/* ---------------- STAFFING COVERAGE CHECK (editable minimums) ---------------- */
+/* ---------------- STAFFING + LUNCH SETTINGS ---------------- */
 
 let staffingMinimums = { foh: 7, boh: 2 };
+let lunchSettings = { enabled: true, minutesBefore: 10 };
 let coveragePublishCallback = null;
 
 async function loadStaffingMinimums() {
     if (!currentUser?.companyId) {
         staffingMinimums = { foh: 7, boh: 2 };
+        lunchSettings = { enabled: true, minutesBefore: 10 };
         return;
     }
     const { data, error } = await sb
         .from('company_settings')
-        .select('min_foh_per_day, min_boh_per_day')
+        .select('min_foh_per_day, min_boh_per_day, lunch_reminders_enabled, lunch_reminder_minutes_before')
         .eq('company_id', currentUser.companyId)
         .maybeSingle();
     if (error || !data) {
         staffingMinimums = { foh: 7, boh: 2 };
+        lunchSettings = { enabled: true, minutesBefore: 10 };
         return;
     }
     staffingMinimums = {
         foh: Number.isFinite(data.min_foh_per_day) ? data.min_foh_per_day : 7,
         boh: Number.isFinite(data.min_boh_per_day) ? data.min_boh_per_day : 2
+    };
+    lunchSettings = {
+        enabled: data.lunch_reminders_enabled !== false,
+        minutesBefore: Number.isFinite(data.lunch_reminder_minutes_before) ? data.lunch_reminder_minutes_before : 10
     };
 }
 
@@ -2056,6 +2091,40 @@ function closeCoveragePopup() {
     coveragePublishCallback = null;
 }
 
+function openStaffingSettings() {
+    if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
+    $('minFohInput').value = staffingMinimums.foh;
+    $('minBohInput').value = staffingMinimums.boh;
+    $('popupOverlay').classList.add('active');
+    $('staffingSettingsPopup').classList.add('active');
+}
+
+function closeStaffingSettings() {
+    $('popupOverlay').classList.remove('active');
+    $('staffingSettingsPopup').classList.remove('active');
+}
+
+async function saveStaffingSettings() {
+    if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
+    const foh = parseInt($('minFohInput').value, 10);
+    const boh = parseInt($('minBohInput').value, 10);
+    if (!Number.isFinite(foh) || foh < 0 || foh > 99) return showToast('FOH minimum must be between 0 and 99', 'warning');
+    if (!Number.isFinite(boh) || boh < 0 || boh > 99) return showToast('BOH minimum must be between 0 and 99', 'warning');
+
+    const { error } = await sb.from('company_settings').upsert({
+        company_id: currentUser.companyId,
+        min_foh_per_day: foh,
+        min_boh_per_day: boh,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString()
+    }, { onConflict: 'company_id' });
+    if (error) return showToast('Could not save minimums: ' + error.message, 'denied');
+
+    staffingMinimums = { foh, boh };
+    closeStaffingSettings();
+    showToast(`Minimums set to ${foh} FOH / ${boh} BOH per day`, 'success');
+}
+
 function openLunchSettings() {
     if (!isManager()) return showToast('Only managers can change lunch reminders', 'denied');
     $('lunchRemindersEnabledChk').checked = lunchSettings.enabled;
@@ -2063,10 +2132,12 @@ function openLunchSettings() {
     $('popupOverlay').classList.add('active');
     $('lunchSettingsPopup').classList.add('active');
 }
+
 function closeLunchSettings() {
     $('popupOverlay').classList.remove('active');
     $('lunchSettingsPopup').classList.remove('active');
 }
+
 async function saveLunchSettings() {
     if (!isManager()) return showToast('Only managers can change lunch reminders', 'denied');
     const enabled = $('lunchRemindersEnabledChk').checked;
@@ -2087,62 +2158,6 @@ async function saveLunchSettings() {
     lunchSettings = { enabled, minutesBefore };
     closeLunchSettings();
     showToast(`Lunch reminders ${enabled ? 'enabled' : 'disabled'} — ${minutesBefore} min before`, 'success');
-}
-
-            
-function openStaffingSettings() {
-    if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
-    $('minFohInput').value = staffingMinimums.foh;
-    $('minBohInput').value = staffingMinimums.boh;
-    $('popupOverlay').classList.add('active');
-    $('staffingSettingsPopup').classList.add('active');
-}
-function closeStaffingSettings() {
-    $('popupOverlay').classList.remove('active');
-    $('staffingSettingsPopup').classList.remove('active');
-}
-async function saveStaffingSettings() {
-    if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
-    const foh = parseInt($('minFohInput').value, 10);
-    const boh = parseInt($('minBohInput').value, 10);
-    if (!Number.isFinite(foh) || foh < 0 || foh > 99) return showToast('FOH minimum must be between 0 and 99', 'warning');
-    if (!Number.isFinite(boh) || boh < 0 || boh > 99) return showToast('BOH minimum must be between 0 and 99', 'warning');
-
-    const { error } = await sb.from('company_settings').upsert({
-        company_id: currentUser.companyId,
-        min_foh_per_day: foh,
-        min_boh_per_day: boh,
-        updated_by: currentUser.id,
-        updated_at: new Date().toISOString()
-    }, { onConflict: 'company_id' });
-    if (error) return showToast('Could not save minimums: ' + error.message, 'denied');
-
-   let lunchSettings = { enabled: true, minutesBefore: 10 };
-
-async function loadStaffingMinimums() {
-    if (!currentUser?.companyId) {
-        staffingMinimums = { foh: 7, boh: 2 };
-        lunchSettings = { enabled: true, minutesBefore: 10 };
-        return;
-    }
-    const { data, error } = await sb
-        .from('company_settings')
-        .select('min_foh_per_day, min_boh_per_day, lunch_reminders_enabled, lunch_reminder_minutes_before')
-        .eq('company_id', currentUser.companyId)
-        .maybeSingle();
-    if (error || !data) {
-        staffingMinimums = { foh: 7, boh: 2 };
-        lunchSettings = { enabled: true, minutesBefore: 10 };
-        return;
-    }
-    staffingMinimums = {
-        foh: Number.isFinite(data.min_foh_per_day) ? data.min_foh_per_day : 7,
-        boh: Number.isFinite(data.min_boh_per_day) ? data.min_boh_per_day : 2
-    };
-    lunchSettings = {
-        enabled: data.lunch_reminders_enabled !== false,
-        minutesBefore: Number.isFinite(data.lunch_reminder_minutes_before) ? data.lunch_reminder_minutes_before : 10
-    };
 }
 
 /* ---------------- SCHEDULE PUBLISH ---------------- */
@@ -2176,22 +2191,41 @@ async function doPublishWeek() {
             });
         });
     });
-    let del = sb.from('shifts').delete()
-        .gte('shift_date', ymd(weekStartDate))
-        .lte('shift_date', ymd(addDays(weekStartDate, 6)));
-    if (currentUser?.companyId) del = del.eq('company_id', currentUser.companyId);
-    let r = await del;
-    if (!r.error && rows.length) r = await sb.from('shifts').insert(rows);
-    if (r.error) return showToast('Could not save: ' + r.error.message, 'denied');
+
+    const weekFrom = ymd(weekStartDate);
+    const weekTo = ymd(addDays(weekStartDate, 6));
+
+    let existingQ = sb.from('shifts').select('id')
+        .gte('shift_date', weekFrom)
+        .lte('shift_date', weekTo);
+    if (currentUser?.companyId) existingQ = existingQ.eq('company_id', currentUser.companyId);
+    const { data: existingRows, error: selectErr } = await existingQ;
+    if (selectErr) return showToast('Could not read existing shifts: ' + selectErr.message, 'denied');
+    const existingIds = (existingRows || []).map(r => r.id);
+
+    if (rows.length) {
+        const { error: insertErr } = await sb.from('shifts').insert(rows);
+        if (insertErr) return showToast('Could not save new shifts: ' + insertErr.message, 'denied');
+    }
+
+    if (existingIds.length) {
+        const { error: deleteErr } = await sb.from('shifts').delete().in('id', existingIds);
+        if (deleteErr) {
+            showToast('Saved new shifts, but could not remove old ones: ' + deleteErr.message, 'warning');
+        }
+    }
+
     pendingWeeks.delete(key);
     await loadWeekShifts();
     renderSchedule();
     broadcastNotify({ email: true, sms: false, subject: 'Schedule updated', message: `The schedule for the week of ${formatDateShort(weekStartDate)} was updated. Log in to see your shifts.` });
 }
+
 function discardAllChanges() {
     if (!isManagerOrAssistant()) return;
     pendingWeeks.delete(weekKey(weekStartDate)); renderSchedule(); showToast('Pending changes discarded');
 }
+
 async function copyToNextWeek() {
     if (!isManagerOrAssistant()) return showToast('Only managers can copy schedules');
     const next = addDays(weekStartDate, 7), shifts = {};
@@ -2204,6 +2238,7 @@ async function copyToNextWeek() {
     pendingWeeks.set(weekKey(next), { shifts });
     renderSchedule(); showToast('Schedule copied to next week as pending. Approve to publish.');
 }
+
 async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
 /* ---------------- TIME OFF ---------------- */
@@ -2219,38 +2254,68 @@ function checkTimeoffWarning() {
     const v = $('timeoffStartInput').value;
     $('timeoffWarning').classList.toggle('hidden', !(v && Math.round((parseYmd(v) - today) / 864e5) < 14));
 }
+
+let timeoffSubmitting = false;
+
 async function submitTimeoff() {
+    if (timeoffSubmitting) return;
     if (!currentUser || currentUser.role !== 'employee') return showToast('Only employees can request time off');
+
     const a = $('timeoffStartInput').value, b = $('timeoffEndInput').value;
     if (!a || !b) return showToast('Please select start and end dates');
     if (b < a) return showToast('End date must be after start date');
-    const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
-    if (daysNotice < 14) {
-        const reason = 'Requested with less than 2 weeks notice — auto-denied. You must find your own coverage.';
-        const { error } = await sb.from('timeoff').insert({
+
+    timeoffSubmitting = true;
+    const btn = $('submitTimeoffBtn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending…'; }
+
+    try {
+        const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
+
+        if (daysNotice < 14) {
+            const reason = 'Requested with less than 2 weeks notice — auto-denied. You must find your own coverage.';
+            const { error } = await sb.from('timeoff').insert({
+                user_id: currentUser.id, company_id: currentUser.companyId,
+                start_date: a, end_date: b,
+                reason: $('timeoffReasonInput').value.trim() || null,
+                status: 'denied', denied_reason: reason
+            });
+            closeTimeoffPopup();
+            if (error) return showToast('Could not save denial: ' + error.message, 'denied');
+            showToast("Denied — less than 2 weeks' notice. You must find your own coverage.", 'denied');
+            await loadTimeoff(); renderCalendar();
+            return;
+        }
+
+        const dup = timeoffRequests.find(r =>
+            r.empId === currentUser.id &&
+            r.start.getTime() === parseYmd(a).getTime() &&
+            r.end.getTime() === parseYmd(b).getTime() &&
+            (r.status === 'pending' || r.status === 'approved')
+        );
+        if (dup) {
+            closeTimeoffPopup();
+            return showToast('You already have a request for those dates', 'warning');
+        }
+
+        const { data, error } = await sb.from('timeoff').insert({
             user_id: currentUser.id, company_id: currentUser.companyId,
             start_date: a, end_date: b,
             reason: $('timeoffReasonInput').value.trim() || null,
-            status: 'denied', denied_reason: reason
-        });
+            status: 'pending'
+        }).select().single();
+        if (error) return showToast('Could not send request: ' + error.message, 'denied');
+
         closeTimeoffPopup();
-        if (error) return showToast('Could not save denial: ' + error.message, 'denied');
-        showToast("Denied — less than 2 weeks' notice. You must find your own coverage.", 'denied');
+        showToast(`Time-off request sent (${formatDateShort(parseYmd(a))} – ${formatDateShort(parseYmd(b))})`);
         await loadTimeoff(); renderCalendar();
-        return;
+        api({ action: 'timeoff_submitted', id: data.id });
+    } finally {
+        timeoffSubmitting = false;
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit'; }
     }
-    const { data, error } = await sb.from('timeoff').insert({
-        user_id: currentUser.id, company_id: currentUser.companyId,
-        start_date: a, end_date: b,
-        reason: $('timeoffReasonInput').value.trim() || null,
-        status: 'pending'
-    }).select().single();
-    if (error) return showToast('Could not send request: ' + error.message, 'denied');
-    closeTimeoffPopup();
-    showToast(`Time-off request sent (${formatDateShort(parseYmd(a))} – ${formatDateShort(parseYmd(b))})`);
-    await loadTimeoff(); renderCalendar();
-    api({ action: 'timeoff_submitted', id: data.id });
 }
+
 function renderTimeoffRequestsPanel() {
     if (!isManagerOrAssistant()) return;
     const oneDayAgo = new Date(Date.now() - 24*60*60*1000);
@@ -2546,24 +2611,6 @@ async function initApp() {
     renderSchedule();
 }
 
-function applyRoleUI() {
-            const lunchBtn = $('lunchSettingsBtn');
-if (lunchBtn) lunchBtn.style.display = isManager() ? 'inline-flex' : 'none';
-    const m = isManagerOrAssistant();
-            
-    $('managerTools').style.display = m ? 'flex' : 'none';
-    $('dailyTotalsRow').style.display = m ? 'flex' : 'none';
-    $('employeeLockNote').style.display = m ? 'none' : 'inline';
-    $('todayCard').classList.toggle('hidden', m);
-    $('employeeTimeoffBar').classList.toggle('hidden', m);
-    $('managerPanelGrid').classList.toggle('hidden', !m);
-    $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
-    const settingsBtn = $('staffingSettingsBtn');
-    if (settingsBtn) settingsBtn.style.display = isManager() ? 'inline-flex' : 'none';
-    renderTimeoffRequestsPanel();
-    renderEmployeeRolesPanel();
-}
-
 /* ---------------- WIRING ---------------- */
 $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
 $('coveragePublishBtn').addEventListener('click', () => {
@@ -2573,6 +2620,9 @@ $('coveragePublishBtn').addEventListener('click', () => {
 $('staffingSettingsBtn').addEventListener('click', openStaffingSettings);
 $('cancelStaffingSettingsBtn').addEventListener('click', closeStaffingSettings);
 $('saveStaffingSettingsBtn').addEventListener('click', saveStaffingSettings);
+$('lunchSettingsBtn').addEventListener('click', openLunchSettings);
+$('cancelLunchSettingsBtn').addEventListener('click', closeLunchSettings);
+$('saveLunchSettingsBtn').addEventListener('click', saveLunchSettings);
 $('viewDeletedUsersBtn').addEventListener('click', openDeletedUsersPopup);
 $('cancelDeleteUserBtn').addEventListener('click', closeDeleteUserPopup);
 $('confirmDeleteUserBtn').addEventListener('click', confirmDeleteUser);
@@ -2615,9 +2665,6 @@ $('cancelDailyServerBtn').addEventListener('click', () => {
     $('dailyServerPopup').classList.remove('active');
 });
 $('saveDailyServerBtn').addEventListener('click', saveDailyServer);
-$('lunchSettingsBtn').addEventListener('click', openLunchSettings);
-$('cancelLunchSettingsBtn').addEventListener('click', closeLunchSettings);
-$('saveLunchSettingsBtn').addEventListener('click', saveLunchSettings);
 $('popupOverlay').addEventListener('click', () => {
     closeShiftEditor();
     closeEventEditor();
@@ -2629,9 +2676,11 @@ $('popupOverlay').addEventListener('click', () => {
     closeDeletedUsersPopup();
     closeCoveragePopup();
     closeStaffingSettings();
+    closeLunchSettings();
     $('dailyServerPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 });
+
 </script>
 </body>
 </html>
