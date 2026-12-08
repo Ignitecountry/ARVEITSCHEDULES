@@ -84,27 +84,48 @@
         .schedule-group-header.boh { background:#f0ebe4; color:#5a4a2e; border:1px solid #dfd2c0; border-bottom:none; }
         .schedule-group-header i { font-size:.9rem; }
         .table-scroll-wrap { overflow-x:auto; -webkit-overflow-scrolling:touch; border-radius:0 0 12px 12px; }
-        .shifts-table { width:100%; border-collapse:collapse; font-size:.8rem; background:white; border-radius:0 0 12px 12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.02); table-layout:fixed; min-width:640px; }
-        .shifts-table th { background:#f0f6f2; color:#1e4a3b; font-weight:600; font-size:.68rem; text-transform:uppercase; letter-spacing:.4px; padding:10px 4px; text-align:center; border-bottom:2px solid #d0e2d9; }
-        .shifts-table th:first-child { text-align:left; padding-left:12px; width:150px; }
-        .shifts-table td { padding:6px 4px; border-bottom:1px solid #eef4f0; vertical-align:top; text-align:center; }
-        .shifts-table td:first-child { text-align:left; padding-left:12px; font-weight:500; background:#fafcfb; border-right:1px solid #eef4f0; vertical-align:middle; }
-        .employee-cell { display:flex; flex-direction:column; gap:2px; }
+       .shifts-table { width:100%; border-collapse:collapse; font-size:.8rem; background:white; border-radius:0 0 12px 12px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.02); table-layout:fixed; min-width:640px; }
+.shifts-table th { background:#f0f6f2; color:#1e4a3b; font-weight:600; font-size:.68rem; text-transform:uppercase; letter-spacing:.4px; padding:10px 4px; text-align:center; border-bottom:2px solid #d0e2d9; word-break:break-word; }
+.shifts-table th:first-child { text-align:left; padding-left:12px; width:150px; }
+.shifts-table td { padding:6px 4px; border-bottom:1px solid #eef4f0; vertical-align:top; text-align:center; min-width:0; word-break:break-word; overflow-wrap:anywhere; }
+.shifts-table td:first-child { text-align:left; padding-left:12px; font-weight:500; background:#fafcfb; border-right:1px solid #eef4f0; vertical-align:middle; word-break:break-word; }.employee-cell { display:flex; flex-direction:column; gap:2px; }
         .employee-cell .name { font-weight:600; color:#1e3f34; font-size:.85rem; display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
         .employee-cell .role-tag { font-size:.65rem; color:#6b7f78; text-transform:uppercase; letter-spacing:.3px; }
         .employee-cell .week-total { font-size:.68rem; color:#2a6b55; font-weight:700; background:#eef4f0; padding:2px 9px; border-radius:30px; display:inline-block; margin-top:2px; width:fit-content; }
         .employee-cell .week-total.ot { background:#f8e0d0; color:#a1411c; }
         .overtime-badge { background:#f8e0d0; color:#a1411c; font-size:.55rem; font-weight:700; padding:2px 7px; border-radius:30px; text-transform:uppercase; letter-spacing:.3px; white-space:nowrap; border:1px solid #e0b8a0; }
-        .shift-block { background:#e8f2ec; border-radius:8px; padding:7px 6px; font-size:.72rem; font-weight:500; color:#1e4a3b; border:1px solid #c9dfd4; cursor:pointer; transition:.15s; display:flex; flex-direction:column; gap:2px; text-align:left; min-height:52px; justify-content:center; position:relative; }
-        .shift-block:hover { background:#d4e8de; border-color:#a8c9b9; }
-        .shift-block.pending { background:#fdf6e3; border-color:#e0c88a; border-style:dashed; }
-        .shift-block.pending::after { content:'P'; position:absolute; top:2px; right:4px; font-size:.5rem; color:#b3862d; font-weight:700; }
-        .shift-block .time { font-weight:700; color:#143b2e; font-size:.75rem; line-height:1.15; }
-        .shift-block .position { font-size:.65rem; color:#4b6b5e; text-transform:uppercase; letter-spacing:.25px; line-height:1.15; }
-        .shift-block .hours { font-size:.65rem; color:#6b8f7e; line-height:1.15; }
-        .shift-block.empty { background:#f8fbf9; border:1px dashed #d0dfd7; color:#a0b8ab; justify-content:center; align-items:center; font-size:.7rem; cursor:default; min-height:52px; }
-        .shift-block.empty:hover { background:#f8fbf9; border-color:#d0dfd7; }
-        .shift-stack { display:flex; flex-direction:column; gap:3px; }
+       .shift-block {
+    background:#e8f2ec;
+    border-radius:8px;
+    padding:7px 6px;
+    font-size:.72rem;
+    font-weight:500;
+    color:#1e4a3b;
+    border:1px solid #c9dfd4;
+    cursor:pointer;
+    transition:.15s;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    text-align:left;
+    min-height:52px;
+    justify-content:center;
+    position:relative;
+    word-break:break-word;
+    overflow-wrap:anywhere;
+    white-space:normal;
+    min-width:0;
+    max-width:100%;
+}
+.shift-block:hover { background:#d4e8de; border-color:#a8c9b9; }
+.shift-block.pending { background:#fdf6e3; border-color:#e0c88a; border-style:dashed; }
+.shift-block.pending::after { content:'P'; position:absolute; top:2px; right:4px; font-size:.5rem; color:#b3862d; font-weight:700; }
+.shift-block .time { font-weight:700; color:#143b2e; font-size:.75rem; line-height:1.15; word-break:break-word; overflow-wrap:anywhere; white-space:normal; }
+.shift-block .position { font-size:.65rem; color:#4b6b5e; text-transform:uppercase; letter-spacing:.25px; line-height:1.15; word-break:break-word; overflow-wrap:anywhere; white-space:normal; }
+.shift-block .hours { font-size:.65rem; color:#6b8f7e; line-height:1.15; word-break:break-word; overflow-wrap:anywhere; white-space:normal; }
+.shift-block.empty { background:#f8fbf9; border:1px dashed #d0dfd7; color:#a0b8ab; justify-content:center; align-items:center; font-size:.7rem; cursor:default; min-height:52px; }
+.shift-block.empty:hover { background:#f8fbf9; border-color:#d0dfd7; }
+.shift-stack { display:flex; flex-direction:column; gap:3px; min-width:0; }
         .shift-block .lunch-icon { position:absolute; top:2px; right:4px; font-size:.55rem; color:#8a6c1e; }
         .shift-block { user-select:none; }
         .shift-block.dragging { opacity:.4; transform:scale(.96); }
@@ -209,42 +230,46 @@
         @keyframes slideIn { from { transform:translateX(120%); opacity:0; } to { transform:translateX(0); opacity:1; } }
         @media (max-width:900px) { .manager-panel-grid { grid-template-columns:1fr; } }
         @media (max-width:768px) { .calendar-section { max-width:100%; padding:12px; } .calendar-grid { gap:1px; } .cal-day { font-size:.7rem; } }
-        @media (max-width:600px) {
-            body { padding:10px; }
-            .app-container { padding:14px; border-radius:18px; }
-            .brand h1 { font-size:1.3rem; }
-            .brand span { font-size:.75rem; }
-            .user-badge { font-size:.75rem; padding:5px 10px; gap:6px; }
-            .user-badge i { font-size:.9rem; }
-            .user-badge .logout-btn { font-size:.65rem; padding:2px 8px; }
-            .notif-bar { font-size:.75rem; padding:8px 12px; }
-            .today-card { flex-direction:column; align-items:flex-start; padding:16px; }
-            .today-shift-info { text-align:left; width:100%; }
-            .calendar-section { padding:12px; }
-            .calendar-grid { gap:3px; }
-            .cal-day { border-radius:6px; padding:1px; }
-            .cal-day-name { font-size:.55rem; padding:3px 0; }
-            .schedule-header-bar h2 { font-size:1rem; }
-            .week-label { font-size:.72rem; min-width:100px; }
-            .schedule-group-header { font-size:.8rem; padding:6px 10px; }
-            .shifts-table { font-size:.75rem; min-width:600px; }
-            .shifts-table th { font-size:.62rem; padding:8px 2px; }
-            .shifts-table th:first-child { width:130px; padding-left:8px; }
-            .shifts-table td { padding:5px 2px; }
-            .shifts-table td:first-child { padding-left:8px; }
-            .employee-cell .name { font-size:.8rem; }
-            .employee-cell .role-tag { font-size:.58rem; }
-            .employee-cell .week-total { font-size:.62rem; padding:1px 7px; }
-            .shift-block { padding:6px 4px; min-height:48px; }
-            .shift-block .time { font-size:.7rem; }
-            .shift-block .position { font-size:.6rem; }
-            .shift-block .hours { font-size:.6rem; }
-            .btn-small { font-size:.72rem; padding:7px 12px; }
-            .panel-card { padding:14px; }
-            .draft-banner { font-size:.75rem; padding:8px 12px; }
-            .draft-banner .draft-actions { margin-left:0; width:100%; }
-            .employee-timeoff-bar .info { font-size:.75rem; }
-        }
+     @media (max-width:600px) {
+    body { padding:10px; }
+    .app-container { padding:14px; border-radius:18px; }
+    .brand h1 { font-size:1.3rem; }
+    .brand span { font-size:.75rem; }
+    .user-badge { font-size:.75rem; padding:5px 10px; gap:6px; }
+    .user-badge i { font-size:.9rem; }
+    .user-badge .logout-btn { font-size:.65rem; padding:2px 8px; }
+    .notif-bar { font-size:.75rem; padding:8px 12px; }
+    .today-card { flex-direction:column; align-items:flex-start; padding:16px; }
+    .today-shift-info { text-align:left; width:100%; }
+    .calendar-section { padding:12px; }
+    .calendar-grid { gap:3px; }
+    .cal-day { border-radius:6px; padding:1px; }
+    .cal-day-name { font-size:.55rem; padding:3px 0; }
+    .schedule-header-bar h2 { font-size:1rem; }
+    .week-label { font-size:.72rem; min-width:100px; }
+    .schedule-group-header { font-size:.8rem; padding:6px 10px; }
+
+    .shifts-table { font-size:.75rem; min-width:520px; }
+    .shifts-table th { font-size:.62rem; padding:8px 2px; }
+    .shifts-table th:first-child { width:110px; padding-left:8px; }
+    .shifts-table td { padding:5px 2px; }
+    .shifts-table td:first-child { padding-left:8px; }
+
+    .employee-cell .name { font-size:.8rem; }
+    .employee-cell .role-tag { font-size:.58rem; }
+    .employee-cell .week-total { font-size:.62rem; padding:1px 7px; }
+
+    .shift-block { padding:5px 4px; min-height:46px; font-size:.68rem; }
+    .shift-block .time { font-size:.68rem; }
+    .shift-block .position { font-size:.56rem; }
+    .shift-block .hours { font-size:.56rem; }
+
+    .btn-small { font-size:.72rem; padding:7px 12px; }
+    .panel-card { padding:14px; }
+    .draft-banner { font-size:.75rem; padding:8px 12px; }
+    .draft-banner .draft-actions { margin-left:0; width:100%; }
+    .employee-timeoff-bar .info { font-size:.75rem; }
+}
         @media (max-width:380px) { .brand h1 { font-size:1.15rem; } .shifts-table { min-width:560px; } .cal-day-name { font-size:.5rem; } }
         /* ---- Daily server assignments ---- */
         .daily-server-square {
@@ -1531,8 +1556,7 @@ function renderGroupTable(tbody, group, groupKey) {
                     block.dataset.dayIdx = d;
                     block.dataset.shiftIdx = idx;
                     block.draggable = isMgr;
-                    const lunchIcon = shift.lunch ? `<i class="fas fa-utensils lunch-icon" title="30-min lunch deducted"></i>` : '';
-                    block.innerHTML = `${lunchIcon}<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs${shift.lunch ? ' (lunch −0.5)' : ''}</span>`;
+                    block.innerHTML = `<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs</span>`;
                     block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast('Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
                     if (isMgr) attachDragHandlers(block);
                     stack.appendChild(block);
@@ -1553,7 +1577,6 @@ function renderGroupTable(tbody, group, groupKey) {
         tbody.appendChild(tr);
     });
 }
-
 let dragPayload = null;
 function attachDragHandlers(block) {
     block.addEventListener('dragstart', e => {
