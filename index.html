@@ -1605,6 +1605,7 @@ async function saveDailyServer() {
     if (!isManagerOrAssistant()) return;
     const payload = {};
 
+    // Collect labels (manager-editable) and server selections
     const labelEdits = [];
     document.querySelectorAll('[data-label-key]').forEach(inp => {
         if (inp.disabled) return;
@@ -1621,13 +1622,8 @@ async function saveDailyServer() {
         }
     });
 
-    const serverEdits = [];
     document.querySelectorAll('[data-server-key]').forEach(sel => {
         payload[sel.dataset.serverKey] = sel.value;
-        const parts = sel.dataset.serverKey.split('.');
-        if (parts.length === 3) {
-            serverEdits.push({ sectionKey: parts[0], slug: parts[1], serverName: sel.value });
-        }
     });
 
     const existing = dailyServerCache[currentDailyDate] || {};
@@ -1635,6 +1631,7 @@ async function saveDailyServer() {
         if (!(k in payload) && k.endsWith('.label')) payload[k] = existing[k];
     });
 
+    // 1. Save this day's assignments (labels + servers) for this day only
     const { error } = await sb.from('daily_info').upsert({
         info_date: currentDailyDate,
         company_id: currentUser.companyId,
@@ -1644,7 +1641,9 @@ async function saveDailyServer() {
     if (error) return showToast(error.message, 'denied');
     dailyServerCache[currentDailyDate] = payload;
 
-    if (isManager() && (labelEdits.length || serverEdits.length)) {
+    // 2. Managers: propagate LABEL changes only to future days.
+    //    Server selections are NOT propagated — they stay on this day.
+    if (isManager() && labelEdits.length) {
         for (const edit of labelEdits) {
             const sec = dailySections.find(s => s.key === edit.sectionKey);
             if (!sec || !sec.id) continue;
@@ -1663,73 +1662,6 @@ async function saveDailyServer() {
                 sec.fields = newFields;
             }
         }
-
-        const touchedSections = new Set(serverEdits.map(e => e.sectionKey));
-        for (const sectionKey of touchedSections) {
-            const sec = dailySections.find(s => s.key === sectionKey);
-            if (!sec || !sec.id) continue;
-            const defaults = { ...(sec.defaultServers || {}) };
-            serverEdits
-                .filter(e => e.sectionKey === sectionKey)
-                .forEach(e => {
-                    if (e.serverName) defaults[e.slug] = e.serverName;
-                    else delete defaults[e.slug];
-                });
-            const { error: secErr } = await sb
-                .from('daily_server_sections')
-                .update({ default_servers: defaults })
-                .eq('id', sec.id);
-            if (secErr) {
-                console.error('Could not update default servers:', secErr);
-                showToast('Day saved, but could not set default server: ' + secErr.message, 'warning');
-            } else {
-                sec.defaultServers = defaults;
-                Object.keys(defaults).forEach(slug => {
-                    dailySectionDefaults[`${sectionKey}.${slug}`] = defaults[slug];
-                });
-            }
-        }
-
-        const serverKeysToClear = serverEdits.map(e => `${e.sectionKey}.${e.slug}.server`);
-        if (serverKeysToClear.length) {
-            const todayStr = ymd(today);
-            const { data: futureRows, error: fetchErr } = await sb
-                .from('daily_info')
-                .select('info_date, data')
-                .eq('company_id', currentUser.companyId)
-                .gt('info_date', todayStr);
-
-            if (fetchErr) {
-                console.error('Could not load future daily_info rows:', fetchErr);
-            } else if (futureRows && futureRows.length) {
-                const updates = [];
-                for (const row of futureRows) {
-                    const dayData = { ...(row.data || {}) };
-                    let changed = false;
-                    serverKeysToClear.forEach(k => {
-                        if (k in dayData) { delete dayData[k]; changed = true; }
-                    });
-                    if (changed) {
-                        updates.push({
-                            info_date: row.info_date,
-                            company_id: currentUser.companyId,
-                            data: dayData
-                        });
-                    }
-                }
-                if (updates.length) {
-                    const { error: updErr } = await sb
-                        .from('daily_info')
-                        .upsert(updates, { onConflict: 'info_date,company_id' });
-                    if (updErr) {
-                        console.error('Could not clear future server overrides:', updErr);
-                        showToast('Defaults updated, but some future overrides could not be cleared.', 'warning');
-                    } else {
-                        updates.forEach(u => { dailyServerCache[u.info_date] = u.data; });
-                    }
-                }
-            }
-        }
     }
 
     $('popupOverlay').classList.remove('active');
@@ -1737,7 +1669,6 @@ async function saveDailyServer() {
     renderCalendar();
     showToast('Saved', 'success');
 }
-
 /* ---------------- SHIFTS ---------------- */
 
 function shiftsEqual(a, b) {
