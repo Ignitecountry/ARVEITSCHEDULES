@@ -475,7 +475,6 @@
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
-            <button class="btn-small" id="openManagerDashboardBtn" style="background:#3b7b64;"><i class="fas fa-sliders-h"></i> Manager dashboard</button>
             <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Tap a shift to edit · drag to move · Alt+drag to duplicate</span>
         </div>
     </div>
@@ -645,62 +644,7 @@
         <button class="btn-small" id="saveDailyServerBtn">Save</button>
     </div>
 </div>
-<div class="daily-server-popup" id="managerDashboardPopup" style="max-width:640px;">
-    <h3><i class="fas fa-sliders-h"></i> Manager dashboard</h3>
 
-    <div style="display:flex;gap:6px;border-bottom:1px solid #d0e2d9;margin-bottom:14px;flex-wrap:wrap;">
-        <button class="btn-small btn-outline md-tab" data-tab="settings" style="border-radius:8px 8px 0 0;">Settings</button>
-        <button class="btn-small btn-outline md-tab" data-tab="users" style="border-radius:8px 8px 0 0;">All users</button>
-        <button class="btn-small btn-outline md-tab" data-tab="deleted" style="border-radius:8px 8px 0 0;">Deleted</button>
-    </div>
-
-    <div id="mdSettingsPane">
-        <h4 style="font-size:.85rem;color:#1e4a3b;margin:12px 0 6px;">Time-off policy</h4>
-        <label style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Minimum notice (days)</label>
-        <input type="number" id="mdTimeoffDays" min="0" max="60" style="width:100%;padding:8px 12px;border:1px solid #d0dfd7;border-radius:12px;font-size:.9rem;margin-bottom:10px;">
-
-        <h4 style="font-size:.85rem;color:#1e4a3b;margin:12px 0 6px;">Calendar visibility</h4>
-        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#1e4a3b;margin-bottom:6px;">
-            <input type="checkbox" id="mdShowEvents"> Show calendar events
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#1e4a3b;margin-bottom:6px;">
-            <input type="checkbox" id="mdShowTimeoff"> Show time-off status
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#1e4a3b;margin-bottom:6px;">
-            <input type="checkbox" id="mdShowShifts"> Show shifts on calendar
-        </label>
-
-        <h4 style="font-size:.85rem;color:#1e4a3b;margin:12px 0 6px;">Notifications</h4>
-        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#1e4a3b;margin-bottom:6px;">
-            <input type="checkbox" id="mdDefEmail"> Default: Email
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#1e4a3b;margin-bottom:6px;">
-            <input type="checkbox" id="mdDefSms"> Default: SMS
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#1e4a3b;margin-bottom:6px;">
-            <input type="checkbox" id="mdLunchReminder"> Lunch reminder (5-hour shifts)
-        </label>
-        <label style="display:flex;align-items:center;gap:8px;font-size:.8rem;color:#1e4a3b;margin-bottom:6px;">
-            <input type="checkbox" id="mdOvertimeAlert"> Overtime alert (&gt;40 hours)
-        </label>
-
-        <div class="popup-actions" style="justify-content:flex-end;margin-top:12px;">
-            <button class="btn-small" id="mdSaveSettings">Save settings</button>
-        </div>
-    </div>
-
-    <div id="mdUsersPane" style="display:none;">
-        <div id="mdUsersList" style="max-height:50vh;overflow-y:auto;"></div>
-    </div>
-
-    <div id="mdDeletedPane" style="display:none;">
-        <div id="mdDeletedList" style="max-height:50vh;overflow-y:auto;"></div>
-    </div>
-
-    <div class="popup-actions" style="justify-content:flex-end;margin-top:12px;">
-        <button class="btn-small btn-outline" id="mdClose">Close</button>
-    </div>
-</div>
 <div class="toast-container" id="toastContainer"></div>
 
 <script>
@@ -1438,114 +1382,6 @@ async function saveDailyServer() {
     renderCalendar();
     showToast('Saved', 'success');
 }
-    /* ================= MANAGER DASHBOARD ================= */
-let companySettings = null;
-
-async function loadCompanySettings() {
-    if (!currentUser?.companyId) return null;
-    const { data } = await sb.from('company_settings')
-        .select('*').eq('company_id', currentUser.companyId).maybeSingle();
-    companySettings = data || null;
-    return data;
-}
-
-function openManagerDashboard() {
-    if (!isManager()) return showToast('Only managers can open the dashboard', 'denied');
-    loadCompanySettings().then(s => {
-        $('mdTimeoffDays').value = s?.timeoff_notice_days ?? 14;
-        $('mdShowEvents').checked = s?.show_events_on_calendar ?? true;
-        $('mdShowTimeoff').checked = s?.show_timeoff_on_calendar ?? true;
-        $('mdShowShifts').checked = s?.show_shifts_on_calendar ?? false;
-        $('mdDefEmail').checked = s?.default_notify_email ?? true;
-        $('mdDefSms').checked = s?.default_notify_sms ?? false;
-        $('mdLunchReminder').checked = s?.lunch_reminder_enabled ?? true;
-        $('mdOvertimeAlert').checked = s?.overtime_alert_enabled ?? true;
-    });
-    $('popupOverlay').classList.add('active');
-    $('managerDashboardPopup').classList.add('active');
-    switchMdTab('settings');
-}
-
-function switchMdTab(tab) {
-    $('mdSettingsPane').style.display = tab === 'settings' ? 'block' : 'none';
-    $('mdUsersPane').style.display = tab === 'users' ? 'block' : 'none';
-    $('mdDeletedPane').style.display = tab === 'deleted' ? 'block' : 'none';
-    document.querySelectorAll('.md-tab').forEach(b => {
-        b.classList.toggle('btn-outline', b.dataset.tab !== tab);
-    });
-    if (tab === 'users') renderMdUsers();
-    if (tab === 'deleted') renderMdDeleted();
-}
-
-function renderMdUsers() {
-    const list = [...employees].sort((a,b) => a.name.localeCompare(b.name));
-    if (!list.length) { $('mdUsersList').innerHTML = '<div class="empty-state">No users</div>'; return; }
-    $('mdUsersList').innerHTML = list.map(u => `
-        <div style="padding:8px 10px;border-bottom:1px solid #e0eae4;font-size:.8rem;">
-            <strong>${esc(u.name)}</strong> <span style="color:#6b7f78;font-size:.7rem;text-transform:uppercase;">${esc(u.job||'')}</span>
-            <div style="color:#5b746a;">${esc(u.email||'—')}</div>
-            <div style="color:#5b746a;">${esc(u.phone||'—')}</div>
-        </div>
-    `).join('');
-}
-
-async function renderMdDeleted() {
-    const { data } = await sb.from('profiles').select('*')
-        .eq('active', false).eq('company_id', currentUser.companyId)
-        .order('deleted_at', { ascending: false });
-    if (!data || !data.length) { $('mdDeletedList').innerHTML = '<div class="empty-state">No deleted users</div>'; return; }
-    $('mdDeletedList').innerHTML = data.map(u => `
-        <div style="padding:8px 10px;border-bottom:1px solid #e0eae4;font-size:.8rem;">
-            <strong>${esc(u.name)}</strong>
-            <div style="color:#5b746a;">${esc(u.email||'—')}</div>
-            <div style="color:#5b746a;">${esc(u.phone||'—')}</div>
-            <div style="color:#a1411c;font-style:italic;font-size:.7rem;">Reason: ${esc(u.deleted_reason||'none')}</div>
-            <button class="btn-small" data-md-restore="${u.id}" style="margin-top:4px;">Restore</button>
-        </div>
-    `).join('');
-    $('mdDeletedList').querySelectorAll('[data-md-restore]').forEach(btn => {
-        btn.addEventListener('click', async () => {
-            await sb.from('profiles').update({
-                active: true, deleted_reason: null, deleted_at: null, deleted_by: null
-            }).eq('id', btn.dataset.mdRestore);
-            await loadEmployees();
-            renderSchedule();
-            renderMdDeleted();
-            showToast('User restored', 'success');
-        });
-    });
-}
-
-async function saveManagerDashboard() {
-    if (!isManager()) return;
-    const payload = {
-        company_id: currentUser.companyId,
-        timeoff_notice_days: parseInt($('mdTimeoffDays').value, 10) || 0,
-        show_events_on_calendar: $('mdShowEvents').checked,
-        show_timeoff_on_calendar: $('mdShowTimeoff').checked,
-        show_shifts_on_calendar: $('mdShowShifts').checked,
-        default_notify_email: $('mdDefEmail').checked,
-        default_notify_sms: $('mdDefSms').checked,
-        lunch_reminder_enabled: $('mdLunchReminder').checked,
-        overtime_alert_enabled: $('mdOvertimeAlert').checked,
-    };
-    const { error } = await sb.from('company_settings')
-        .upsert(payload, { onConflict: 'company_id' });
-    if (error) return showToast(error.message, 'denied');
-    companySettings = payload;
-    showToast('Settings saved', 'success');
-    renderCalendar();
-}
-
-$('openManagerDashboardBtn')?.addEventListener('click', openManagerDashboard);
-$('mdClose').addEventListener('click', () => {
-    $('managerDashboardPopup').classList.remove('active');
-    $('popupOverlay').classList.remove('active');
-});
-$('mdSaveSettings').addEventListener('click', saveManagerDashboard);
-document.querySelectorAll('.md-tab').forEach(tab => {
-    tab.addEventListener('click', () => switchMdTab(tab.dataset.tab));
-});
 /* ---------------- SHIFTS ---------------- */
 
 function getEffectiveShifts(emp, dayIdx) {
@@ -1876,17 +1712,13 @@ function checkTimeoffWarning() {
     $('timeoffWarning').classList.toggle('hidden', !(v && Math.round((parseYmd(v) - today) / 864e5) < 14));
 }
 async function submitTimeoff() {
-async function submitTimeoff() {
     if (!currentUser || currentUser.role !== 'employee') return showToast('Only employees can request time off');
     const a = $('timeoffStartInput').value, b = $('timeoffEndInput').value;
     if (!a || !b) return showToast('Please select start and end dates');
     if (b < a) return showToast('End date must be after start date');
-
-    const noticeDays = companySettings?.timeoff_notice_days ?? 14;
     const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
-
-    if (daysNotice < noticeDays) {
-        const reason = `Requested with less than ${noticeDays} days notice — auto-denied. You must find your own coverage.`;
+    if (daysNotice < 14) {
+        const reason = 'Requested with less than 2 weeks notice — auto-denied. You must find your own coverage.';
         const { error } = await sb.from('timeoff').insert({
             user_id: currentUser.id, company_id: currentUser.companyId,
             start_date: a, end_date: b,
@@ -1895,11 +1727,10 @@ async function submitTimeoff() {
         });
         closeTimeoffPopup();
         if (error) return showToast('Could not save denial: ' + error.message, 'denied');
-        showToast(`Denied — less than ${noticeDays} days notice. You must find your own coverage.`, 'denied');
+        showToast("Denied — less than 2 weeks' notice. You must find your own coverage.", 'denied');
         await loadTimeoff(); renderCalendar();
         return;
     }
-
     const { data, error } = await sb.from('timeoff').insert({
         user_id: currentUser.id, company_id: currentUser.companyId,
         start_date: a, end_date: b,
