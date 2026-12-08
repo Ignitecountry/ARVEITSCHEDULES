@@ -2419,7 +2419,7 @@ async function initApp() {
     await Promise.all([
         loadWeekShifts(), loadEvents(), loadTimeoff(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
-    ]);
+    ]);}
    function applyRoleUI() {
     const m = isManagerOrAssistant();
     $('managerTools').style.display = m ? 'flex' : 'none';
