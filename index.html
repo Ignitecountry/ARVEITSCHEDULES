@@ -757,15 +757,36 @@
     <input type="text" id="eventTitleInput" placeholder="e.g. Staff meeting" value="Team meeting">
     <label>Date</label>
     <input type="date" id="eventDateInput" value="2025-04-15">
-    <div class="repeat-options">
-        <label><i class="fas fa-redo"></i> Repeat</label>
-        <select id="repeatSelect">
-            <option value="none">Does not repeat</option>
-            <option value="weekly">Every week</option>
-            <option value="biweekly">Every 2 weeks</option>
-            <option value="monthly">Every month</option>
+   <div class="repeat-options">
+    <label><i class="fas fa-redo"></i> Repeat</label>
+    <select id="repeatSelect">
+        <option value="none">Does not repeat</option>
+        <option value="weekly">Every week</option>
+        <option value="biweekly">Every 2 weeks</option>
+        <option value="monthly">Every month (same date)</option>
+        <option value="nth_weekday">Every Nth weekday of the month</option>
+    </select>
+    <div id="nthWeekdayOptions" style="display:none;margin-top:8px;">
+        <label>Which occurrence?</label>
+        <select id="nthOrdinalSelect">
+            <option value="1">1st</option>
+            <option value="2">2nd</option>
+            <option value="3" selected>3rd</option>
+            <option value="4">4th</option>
+            <option value="5">Last</option>
+        </select>
+        <label>Which day?</label>
+        <select id="nthWeekdaySelect">
+            <option value="0">Sunday</option>
+            <option value="1">Monday</option>
+            <option value="2">Tuesday</option>
+            <option value="3">Wednesday</option>
+            <option value="4" selected>Thursday</option>
+            <option value="5">Friday</option>
+            <option value="6">Saturday</option>
         </select>
     </div>
+</div>
     <div id="existingEvents"></div>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelEventBtn">Cancel</button>
@@ -1367,7 +1388,15 @@ async function loadEvents() {
     let q = sb.from('events').select('*');
     if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
     const { data } = await q;
-    calendarEvents = (data || []).map(r => ({ id: r.id, title: r.title, repeat: r.repeat, date: parseYmd(r.event_date), originDate: parseYmd(r.event_date) }));
+    calendarEvents = (data || []).map(r => ({
+        id: r.id,
+        title: r.title,
+        repeat: r.repeat,
+        repeatWeekday: r.repeat_weekday,
+        repeatOrdinal: r.repeat_ordinal,
+        date: parseYmd(r.event_date),
+        originDate: parseYmd(r.event_date)
+    }));
 }
 async function loadTimeoff() {
     let query = sb.from('timeoff').select('*, profiles(name)');
@@ -1400,17 +1429,65 @@ function applyRoleUI() {
     renderEmployeeRolesPanel();
 }
 
+/* ---------------- EVENT RECURRENCE ---------------- */
+
+function nthWeekdayOfMonth(date, weekday, ordinal) {
+    const year = date.getFullYear(), month = date.getMonth();
+    if (ordinal >= 5) {
+        const dim = new Date(year, month + 1, 0).getDate();
+        for (let d = dim; d >= dim - 6; d--) {
+            const test = new Date(year, month, d);
+            if (test.getDay() === weekday) return test.getDate() === date.getDate();
+        }
+        return false;
+    }
+    const first = new Date(year, month, 1);
+    const offset = (weekday - first.getDay() + 7) % 7;
+    const targetDay = 1 + offset + (ordinal - 1) * 7;
+    if (targetDay > new Date(year, month + 1, 0).getDate()) return false;
+    return date.getDate() === targetDay;
+}
+
 function eventOccursOn(event, date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     const o = new Date(event.originDate.getFullYear(), event.originDate.getMonth(), event.originDate.getDate());
     if (d < o) return false;
-    const diff = Math.round((d - o) / 86400000);
-    if (event.repeat === 'none') return diff === 0;
-    if (event.repeat === 'weekly') return diff % 7 === 0;
-    if (event.repeat === 'biweekly') return diff % 14 === 0;
-    if (event.repeat === 'monthly') return d.getDate() === o.getDate();
+
+    if (event.repeat === 'none') {
+        return d.getTime() === o.getTime();
+    }
+    if (event.repeat === 'weekly') {
+        return ((d - o) / 86400000) % 7 === 0;
+    }
+    if (event.repeat === 'biweekly') {
+        return ((d - o) / 86400000) % 14 === 0;
+    }
+    if (event.repeat === 'monthly') {
+        return d.getDate() === o.getDate();
+    }
+    if (event.repeat === 'nth_weekday') {
+        const wd = Number(event.repeatWeekday);
+        const ord = Number(event.repeatOrdinal);
+        if (!Number.isFinite(wd) || !Number.isFinite(ord)) return false;
+        if (d.getDay() !== wd) return false;
+        return nthWeekdayOfMonth(d, wd, ord);
+    }
     return false;
 }
+
+function describeRepeat(ev) {
+    if (!ev || ev.repeat === 'none') return '';
+    if (ev.repeat === 'weekly') return ' (repeats weekly)';
+    if (ev.repeat === 'biweekly') return ' (repeats every 2 weeks)';
+    if (ev.repeat === 'monthly') return ' (repeats monthly)';
+    if (ev.repeat === 'nth_weekday') {
+        const ord = ['1st','2nd','3rd','4th','last'][Number(ev.repeatOrdinal) - 1] || '';
+        const wd = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][Number(ev.repeatWeekday)] || '';
+        return ` (repeats every ${ord} ${wd})`;
+    }
+    return '';
+}
+
 function getEventsForDate(date) { return calendarEvents.filter(ev => eventOccursOn(ev, date)); }
 function getTimeoffRequestsForDate(date) { return timeoffRequests.filter(r => timeoffOccursOn(r, date)); }
 
@@ -1520,21 +1597,36 @@ function adjustCalendarFontSizes() {
 let calResizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(calResizeTimer); calResizeTimer = setTimeout(adjustCalendarFontSizes, 120); });
 
+/* ---------------- EVENT EDITOR ---------------- */
+
+function syncNthWeekdayVisibility() {
+    const show = $('repeatSelect').value === 'nth_weekday';
+    $('nthWeekdayOptions').style.display = show ? 'block' : 'none';
+}
+
 function openEventEditor(dateObj) {
     if (!isManagerOrAssistant()) return showToast('Only managers can add calendar events');
     const d = dateObj || new Date(currentYear, currentMonth, 15);
     $('eventDateInput').value = ymd(d);
     $('eventTitleInput').value = '';
     $('repeatSelect').value = 'none';
+
+    // Default the nth-weekday selects to match the clicked date
+    $('nthWeekdaySelect').value = String(d.getDay());
+    const nthOccurrence = Math.ceil(d.getDate() / 7);
+    $('nthOrdinalSelect').value = String(Math.min(nthOccurrence, 4));
+    syncNthWeekdayVisibility();
+
     const evs = getEventsForDate(d);
     $('existingEvents').innerHTML = evs.length
-        ? `<label>Events on this day</label>` + evs.map(ev => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f4f9f6;border:1px solid #d0e2d9;border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:.8rem;"><span>${esc(ev.title)}${ev.repeat !== 'none' ? ' (repeats ' + ev.repeat + ')' : ''}</span><button class="btn-small btn-danger" data-delev="${ev.id}"><i class="fas fa-trash"></i> Delete</button></div>`).join('')
+        ? `<label>Events on this day</label>` + evs.map(ev => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f4f9f6;border:1px solid #d0e2d9;border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:.8rem;"><span>${esc(ev.title)}${describeRepeat(ev)}</span><button class="btn-small btn-danger" data-delev="${ev.id}"><i class="fas fa-trash"></i> Delete</button></div>`).join('')
         : '';
     $('popupOverlay').classList.add('active');
     $('eventEditorPopup').classList.add('active');
     setTimeout(() => $('eventTitleInput').focus(), 50);
 }
 function closeEventEditor() { $('popupOverlay').classList.remove('active'); $('eventEditorPopup').classList.remove('active'); }
+
 $('existingEvents').addEventListener('click', async e => {
     const b = e.target.closest('[data-delev]'); if (!b) return;
     const ev = calendarEvents.find(x => String(x.id) === b.dataset.delev); if (!ev) return;
@@ -1544,19 +1636,48 @@ $('existingEvents').addEventListener('click', async e => {
     await loadEvents(); closeEventEditor(); renderCalendar();
     broadcastNotify({ email: true, sms: false, subject: 'Calendar event removed', message: `Calendar event "${ev.title}" was removed` });
 });
+
 async function saveEvent() {
     const title = $('eventTitleInput').value.trim();
     if (!title) return showToast('Please enter an event title');
     const dateVal = $('eventDateInput').value;
     if (!dateVal) return showToast('Please select a date');
+
     const repeat = $('repeatSelect').value;
+    let repeatWeekday = null, repeatOrdinal = null;
+
+    if (repeat === 'nth_weekday') {
+        repeatWeekday = parseInt($('nthWeekdaySelect').value, 10);
+        repeatOrdinal = parseInt($('nthOrdinalSelect').value, 10);
+        if (!Number.isFinite(repeatWeekday) || !Number.isFinite(repeatOrdinal)) {
+            return showToast('Pick an occurrence and a weekday');
+        }
+    }
+
     const { error } = await sb.from('events').insert({
-        title, event_date: dateVal, repeat,
+        title,
+        event_date: dateVal,
+        repeat,
+        repeat_weekday: repeatWeekday,
+        repeat_ordinal: repeatOrdinal,
         company_id: currentUser.companyId
     });
     if (error) return showToast('Could not save: ' + error.message, 'denied');
-    closeEventEditor(); await loadEvents(); renderCalendar();
-    broadcastNotify({ email: true, sms: false, subject: 'New calendar event', message: `Calendar event "${title}" added${repeat !== 'none' ? ` (repeats ${repeat})` : ''} on ${formatDateShort(parseYmd(dateVal))}` });
+
+    closeEventEditor();
+    await loadEvents();
+    renderCalendar();
+
+    let repeatLabel = '';
+    if (repeat === 'weekly') repeatLabel = ' (repeats weekly)';
+    else if (repeat === 'biweekly') repeatLabel = ' (repeats every 2 weeks)';
+    else if (repeat === 'monthly') repeatLabel = ' (repeats monthly)';
+    else if (repeat === 'nth_weekday') {
+        const ord = ['1st','2nd','3rd','4th','last'][repeatOrdinal - 1] || '';
+        const wd = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][repeatWeekday] || '';
+        repeatLabel = ` (repeats every ${ord} ${wd})`;
+    }
+    broadcastNotify({ email: true, sms: false, subject: 'New calendar event', message: `Calendar event "${title}" added${repeatLabel} on ${formatDateShort(parseYmd(dateVal))}` });
 }
 
 /* ================= DAILY SERVER ASSIGNMENTS ================= */
@@ -2686,6 +2807,7 @@ async function initApp() {
 }
 
 /* ---------------- WIRING ---------------- */
+$('repeatSelect').addEventListener('change', syncNthWeekdayVisibility);
 $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
 $('coveragePublishBtn').addEventListener('click', () => {
     const cb = coveragePublishCallback;
