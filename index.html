@@ -1051,15 +1051,15 @@ async function api(body) {
     }
 }
 
-async function broadcastNotify({ email, sms, subject, message }) {
+async function broadcastNotify({ email, sms, subject, message, userId }) {
     let emailOk = null, smsOk = null;
 
     if (email) {
-        const r = await api({ action: 'notify', subject: subject || 'Arveit Schedules update', message });
+        const r = await api({ action: 'notify', subject: subject || 'Arveit Schedules update', message, userId });
         emailOk = !!(r && (r.ok === true || r.success === true));
     }
     if (sms) {
-        const r = await api({ action: 'sms', to: 'team', message });
+        const r = await api({ action: 'sms', to: userId ? 'user' : 'team', userId, message });
         smsOk = !!(r && (r.ok === true || r.success === true));
     }
 
@@ -1071,6 +1071,9 @@ async function broadcastNotify({ email, sms, subject, message }) {
 
     const anyOk = requested.some(r => r.ok);
     const anyFail = requested.some(r => r.ok === false);
+
+    // Per-user sends stay silent — the caller shows an aggregate toast
+    if (userId) return;
 
     if (isManagerOrAssistant()) {
         if (anyOk) $('notifText').innerText = message;
@@ -1611,7 +1614,6 @@ function openEventEditor(dateObj) {
     $('eventTitleInput').value = '';
     $('repeatSelect').value = 'none';
 
-    // Default the nth-weekday selects to match the clicked date
     $('nthWeekdaySelect').value = String(d.getDay());
     const nthOccurrence = Math.ceil(d.getDate() / 7);
     $('nthOrdinalSelect').value = String(Math.min(nthOccurrence, 4));
@@ -1634,7 +1636,7 @@ $('existingEvents').addEventListener('click', async e => {
     const { error } = await sb.from('events').delete().eq('id', ev.id);
     if (error) return showToast('Could not delete: ' + error.message, 'denied');
     await loadEvents(); closeEventEditor(); renderCalendar();
-    broadcastNotify({ email: true, sms: false, subject: 'Calendar event removed', message: `Calendar event "${ev.title}" was removed` });
+    showToast('Event removed');
 });
 
 async function saveEvent() {
@@ -1667,17 +1669,7 @@ async function saveEvent() {
     closeEventEditor();
     await loadEvents();
     renderCalendar();
-
-    let repeatLabel = '';
-    if (repeat === 'weekly') repeatLabel = ' (repeats weekly)';
-    else if (repeat === 'biweekly') repeatLabel = ' (repeats every 2 weeks)';
-    else if (repeat === 'monthly') repeatLabel = ' (repeats monthly)';
-    else if (repeat === 'nth_weekday') {
-        const ord = ['1st','2nd','3rd','4th','last'][repeatOrdinal - 1] || '';
-        const wd = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][repeatWeekday] || '';
-        repeatLabel = ` (repeats every ${ord} ${wd})`;
-    }
-    broadcastNotify({ email: true, sms: false, subject: 'New calendar event', message: `Calendar event "${title}" added${repeatLabel} on ${formatDateShort(parseYmd(dateVal))}` });
+    showToast('Event saved', 'success');
 }
 
 /* ================= DAILY SERVER ASSIGNMENTS ================= */
@@ -2337,19 +2329,47 @@ async function doPublishWeek() {
     const weekFrom = ymd(weekStartDate);
     const weekTo = ymd(addDays(weekStartDate, 6));
 
-    let existingQ = sb.from('shifts').select('id')
+    // 1. Snapshot existing rows (per-user, per-day signature)
+    let existingQ = sb.from('shifts').select('id, user_id, shift_date, start_time, end_time, position')
         .gte('shift_date', weekFrom)
         .lte('shift_date', weekTo);
     if (currentUser?.companyId) existingQ = existingQ.eq('company_id', currentUser.companyId);
     const { data: existingRows, error: selectErr } = await existingQ;
     if (selectErr) return showToast('Could not read existing shifts: ' + selectErr.message, 'denied');
+
     const existingIds = (existingRows || []).map(r => r.id);
 
+    const oldByUser = new Map();
+    (existingRows || []).forEach(r => {
+        const sig = `${r.shift_date}|${r.start_time}-${r.end_time}|${r.position || ''}`;
+        if (!oldByUser.has(r.user_id)) oldByUser.set(r.user_id, []);
+        oldByUser.get(r.user_id).push(sig);
+    });
+    oldByUser.forEach(arr => arr.sort());
+
+    const newByUser = new Map();
+    rows.forEach(r => {
+        const sig = `${r.shift_date}|${r.start_time}-${r.end_time}|${r.position || ''}`;
+        if (!newByUser.has(r.user_id)) newByUser.set(r.user_id, []);
+        newByUser.get(r.user_id).push(sig);
+    });
+    newByUser.forEach(arr => arr.sort());
+
+    const allUserIds = new Set([...oldByUser.keys(), ...newByUser.keys()]);
+    const changedUserIds = [];
+    allUserIds.forEach(uid => {
+        const a = JSON.stringify(oldByUser.get(uid) || []);
+        const b = JSON.stringify(newByUser.get(uid) || []);
+        if (a !== b) changedUserIds.push(uid);
+    });
+
+    // 2. Insert new rows first
     if (rows.length) {
         const { error: insertErr } = await sb.from('shifts').insert(rows);
         if (insertErr) return showToast('Could not save new shifts: ' + insertErr.message, 'denied');
     }
 
+    // 3. Delete old rows by ID
     if (existingIds.length) {
         const { error: deleteErr } = await sb.from('shifts').delete().in('id', existingIds);
         if (deleteErr) {
@@ -2360,7 +2380,18 @@ async function doPublishWeek() {
     pendingWeeks.delete(key);
     await loadWeekShifts();
     renderSchedule();
-    broadcastNotify({ email: true, sms: false, subject: 'Schedule updated', message: `The schedule for the week of ${formatDateShort(weekStartDate)} was updated. Log in to see your shifts.` });
+
+    // 4. Notify ONLY the users whose shifts changed
+    if (changedUserIds.length) {
+        const subject = 'Your schedule was updated';
+        const message = `Your shifts for the week of ${formatDateShort(weekStartDate)} were updated. Log in to see your new schedule.`;
+        for (const uid of changedUserIds) {
+            await broadcastNotify({ email: true, sms: false, subject, message, userId: uid });
+        }
+        showToast(`Schedule published — notified ${changedUserIds.length} employee${changedUserIds.length === 1 ? '' : 's'} whose shifts changed.`, 'success');
+    } else {
+        showToast('Schedule published — no individual shifts changed.', 'success');
+    }
 }
 
 function discardAllChanges() {
