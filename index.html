@@ -1023,6 +1023,7 @@ td.shift-cell.unavail-conflict-hover {
 
 <div class="shift-editor-popup" id="shiftEditorPopup">
     <h3><i class="fas fa-pen"></i> <span id="shiftEditorTitle">Edit shift (pending)</span></h3>
+   
     <!-- ===== UNAVAILABILITY CONFLICT HINT (added) ===== -->
     <div id="shiftEditorUnavailHint" style="display:none;background:#f8dede;border:1px solid #e6a5a5;border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:.78rem;color:#7a1e1e;gap:8px;align-items:flex-start;">
         <i class="fas fa-exclamation-triangle" style="margin-top:2px;"></i>
@@ -1218,6 +1219,79 @@ td.shift-cell.unavail-conflict-hover {
         <button class="btn-small" id="saveDailyServerBtn">Save</button>
     </div>
 </div>
+
+
+/* ---------------- EMPLOYEE NOTES ---------------- */
+let currentNotesEmpId = null;
+
+async function openEmployeeNotesPopup(empId) {
+    if (!isManagerOrAssistant()) return showToast('Only managers can view employee notes', 'denied');
+    const emp = employees.find(e => e.id === empId);
+    if (!emp) return;
+    currentNotesEmpId = empId;
+    $('employeeNotesName').innerText = emp.name;
+    $('employeeNoteInput').value = '';
+    $('employeeNotesList').innerHTML = '<div class="emp-note-empty"><i class="fas fa-spinner fa-spin"></i> Loading…</div>';
+    $('popupOverlay').classList.add('active');
+    $('employeeNotesPopup').classList.add('active');
+    await loadEmployeeNotes(empId);
+}
+
+function closeEmployeeNotesPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('employeeNotesPopup').classList.remove('active');
+    currentNotesEmpId = null;
+}
+
+async function loadEmployeeNotes(empId) {
+    const { data, error } = await sb
+        .from('employee_notes')
+        .select('id, note, created_at, author_id')
+        .eq('employee_id', empId)
+        .order('created_at', { ascending: false });
+    if (error) {
+        $('employeeNotesList').innerHTML = `<div class="emp-note-empty">Could not load: ${esc(error.message)}</div>`;
+        return;
+    }
+    const rows = data || [];
+    if (!rows.length) {
+        $('employeeNotesList').innerHTML = '<div class="emp-note-empty">No notes yet for this employee.</div>';
+        return;
+    }
+    $('employeeNotesList').innerHTML = rows.map(r => {
+        const dt = new Date(r.created_at);
+        const dateStr = dt.toLocaleString('en-US', {
+            month:'short', day:'numeric', year:'numeric',
+            hour:'numeric', minute:'2-digit'
+        });
+        return `<div class="emp-note-item">
+            <div class="emp-note-meta">${esc(dateStr)}</div>
+            <div class="emp-note-text">${esc(r.note)}</div>
+        </div>`;
+    }).join('');
+}
+
+async function saveEmployeeNote() {
+    if (!currentNotesEmpId) return;
+    if (!isManagerOrAssistant()) return showToast('Only managers can add notes', 'denied');
+    const text = $('employeeNoteInput').value.trim();
+    if (!text) return showToast('Type a note first', 'warning');
+
+    const { error } = await sb.from('employee_notes').insert({
+        employee_id: currentNotesEmpId,
+        author_id: currentUser.id,
+        company_id: currentUser.companyId,
+        note: text
+    });
+    if (error) return showToast('Could not save note: ' + error.message, 'denied');
+
+    $('employeeNoteInput').value = '';
+    showToast('Note saved', 'success');
+    await loadEmployeeNotes(currentNotesEmpId);
+}
+
+
+
 <div class="delete-user-popup" id="deleteUserPopup">
     <h3><i class="fas fa-user-slash"></i> Delete employee</h3>
     <p id="deleteUserIntro" style="font-size:.85rem;color:#5b746a;margin-bottom:12px;"></p>
@@ -1293,6 +1367,8 @@ td.shift-cell.unavail-conflict-hover {
         <button class="btn-small" id="confirmChangeRoleBtn"><i class="fas fa-check"></i> Save role</button>
     </div>
 </div>
+
+
     <!-- ===== DENY TIMEOFF — reason picker (added) ===== -->
 <div class="deny-timeoff-popup" id="denyTimeoffPopup">
     <h3><i class="fas fa-times-circle" style="color:#a1411c;"></i> Deny time-off request</h3>
@@ -1333,6 +1409,22 @@ td.shift-cell.unavail-conflict-hover {
         <button class="btn-small" id="confirmChangeStatusBtn"><i class="fas fa-check"></i> Save status</button>
     </div>
 </div>
+
+<!-- ===== EMPLOYEE NOTES — dated log (added) ===== -->
+<div class="employee-notes-popup" id="employeeNotesPopup">
+    <h3><i class="fas fa-sticky-note"></i> Notes — <span id="employeeNotesName"></span></h3>
+
+    <div id="employeeNotesList" style="max-height:280px;overflow-y:auto;margin-bottom:12px;"></div>
+
+    <label>Add a new note</label>
+    <textarea id="employeeNoteInput" rows="3" placeholder="Write anything about this employee — performance, conversations, reminders..."></textarea>
+
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="closeEmployeeNotesBtn">Close</button>
+        <button class="btn-small" id="saveEmployeeNoteBtn"><i class="fas fa-plus"></i> Add note</button>
+    </div>
+</div>
+
     
 <div class="toast-container" id="toastContainer"></div>
 <script>
