@@ -609,6 +609,71 @@ td.shift-cell.unavail-conflict-hover {
     max-height:90vh;
     overflow-y:auto;
 }
+        /* ============================================================
+   CHANGE STATUS POPUP (full-time / part-time)
+   ============================================================ */
+.change-status-popup {
+    background:#fff;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,40,20,.2);
+    padding:20px;
+    border:1px solid #d0e2d9;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+    width:calc(100% - 32px);
+    max-width:400px;
+    display:none;
+    max-height:90vh;
+    overflow-y:auto;
+}
+.change-status-popup.active { display:block; }
+.change-status-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+.change-status-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+.change-status-popup select { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
+.change-status-popup select:focus { outline:2px solid #a8c9b9; border-color:transparent; }
+
+/* ============================================================
+   EMPLOYMENT STATUS BADGE in the roles panel
+   ============================================================ */
+.role-person .role-status {
+    display:inline-block;
+    font-size:.6rem;
+    font-weight:700;
+    letter-spacing:.4px;
+    text-transform:uppercase;
+    padding:2px 8px;
+    border-radius:30px;
+    margin-top:3px;
+    width:fit-content;
+}
+.role-person .role-status.full_time {
+    background:#e4f0ea;
+    color:#1e4a3b;
+    border:1px solid #b8ccc2;
+}
+.role-person .role-status.part_time {
+    background:#fdf6e3;
+    color:#8a6c1e;
+    border:1px solid #e0c88a;
+}
+
+/* Extra button styling under Change role */
+.role-status-btn {
+    background:transparent;
+    color:#1e4a3b;
+    border:1px solid #b8ccc2;
+    border-radius:20px;
+    padding:5px 12px;
+    font-size:.7rem;
+    font-weight:500;
+    cursor:pointer;
+    transition:.15s;
+    white-space:nowrap;
+}
+.role-status-btn:hover { background:#eef4f0; }
 .deny-timeoff-popup.active { display:block; }
 .deny-timeoff-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
 .deny-timeoff-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
@@ -1237,6 +1302,22 @@ td.shift-cell.unavail-conflict-hover {
         <button class="btn-small btn-danger" id="confirmDenyTimeoffBtn"><i class="fas fa-times"></i> Deny request</button>
     </div>
 </div>
+
+    <!-- ===== CHANGE EMPLOYMENT STATUS — Full/Part time (added) ===== -->
+<div class="change-status-popup" id="changeStatusPopup">
+    <h3><i class="fas fa-user-clock"></i> Change employment status</h3>
+    <p id="changeStatusIntro" style="font-size:.85rem;color:#5b746a;margin-bottom:12px;"></p>
+    <label>Employment status</label>
+    <select id="changeStatusSelect">
+        <option value="full_time">Full-Time</option>
+        <option value="part_time">Part-Time</option>
+    </select>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelChangeStatusBtn">Cancel</button>
+        <button class="btn-small" id="confirmChangeStatusBtn"><i class="fas fa-check"></i> Save status</button>
+    </div>
+</div>
+    
 <div class="toast-container" id="toastContainer"></div>
 <script>
 const SUPABASE_URL = 'https://tgkwfhlcaqymdryvhyhn.supabase.co';
@@ -1578,12 +1659,13 @@ async function loadEmployees() {
     if (error) { showToast('Could not load employees: ' + error.message, 'denied'); return; }
     employees = (data || []).map(p => {
         const types = Array.isArray(p.types) && p.types.length ? p.types : (p.type ? [p.type] : []);
-        return {
+                return {
             id: p.id, name: p.name, email: p.email, phone: p.phone || '',
             roles: [String(p.job || '').toLowerCase()].filter(Boolean),
             job: p.job || jobTitleFromTypes(types),
             type: p.type, types, companyId: p.company_id || null,
             role: p.role || 'employee',
+            employmentStatus: p.employment_status || 'full_time',   // ← NEW
             shifts: Array.from({ length: 7 }, () => [])
         };
     });
@@ -3136,16 +3218,21 @@ function renderEmployeeRolesPanel() {
     el.innerHTML = list.map(emp => {
         const types = emp.types || [];
         const job = emp.job || jobTitleFromTypes(types);
+        const status = emp.employmentStatus || 'full_time';
+        const statusLabel = status === 'part_time' ? 'Part-Time' : 'Full-Time';
+
         const phoneHtml = emp.phone
             ? `<span class="role-phone-display"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.phone)}</span>`
             : `<span class="role-phone-display missing"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>No phone on file</span>`;
         const emailHtml = emp.email
             ? `<span class="role-email"><i class="fas fa-envelope" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.email)}</span>`
             : `<span class="role-email missing" style="color:#a0b8ab;font-style:italic;"><i class="fas fa-envelope" style="font-size:.65rem;margin-right:4px;"></i>No email on file</span>`;
+
         const unavailSummary = summarizeUnavailability(emp.id);
         const unavailHtml = unavailSummary
             ? `<span class="role-unavail"><i class="fas fa-calendar-times" style="font-size:.6rem;margin-right:4px;color:#a1411c;"></i>${esc(unavailSummary)}</span>`
             : `<span class="role-unavail" style="color:#a0b8ab;font-style:italic;"><i class="fas fa-calendar-times" style="font-size:.6rem;margin-right:4px;"></i>No unavailability set</span>`;
+
         return `<div class="role-row" data-emp="${emp.id}">
             <div class="role-toggles">
                 <label><input type="checkbox" data-type="foh" ${types.includes('foh') ? 'checked' : ''}> FOH (Server)</label>
@@ -3154,6 +3241,7 @@ function renderEmployeeRolesPanel() {
             <div class="role-person">
                 <span class="role-name">${esc(emp.name)}</span>
                 <span class="role-job" data-job-label>${esc(job)}</span>
+                <span class="role-status ${status}" data-status-label>${statusLabel}</span>
                 ${emailHtml}
                 ${phoneHtml}
                 ${unavailHtml}
@@ -3161,9 +3249,11 @@ function renderEmployeeRolesPanel() {
             <div class="role-actions">
                 <button class="role-delete-btn" data-delete-user="${emp.id}"><i class="fas fa-user-slash"></i> Delete</button>
                 <button class="role-change-btn" data-change-role="${emp.id}"><i class="fas fa-user-tag"></i> Change role</button>
+                <button class="role-status-btn" data-change-status="${emp.id}"><i class="fas fa-user-clock"></i> Change status</button>
             </div>
         </div>`;
     }).join('');
+
     el.querySelectorAll('.role-row').forEach(row => {
         row.querySelectorAll('input[type="checkbox"]').forEach(cb => {
             cb.addEventListener('change', async () => {
@@ -3199,8 +3289,10 @@ function renderEmployeeRolesPanel() {
     el.querySelectorAll('[data-change-role]').forEach(btn => {
         btn.addEventListener('click', () => openChangeRolePopup(btn.dataset.changeRole));
     });
+    el.querySelectorAll('[data-change-status]').forEach(btn => {
+        btn.addEventListener('click', () => openChangeStatusPopup(btn.dataset.changeStatus));
+    });
 }
-
 /* ---------------- CHANGE ROLE ---------------- */
 let pendingChangeRoleEmpId = null;
 function openChangeRolePopup(empId) {
@@ -3237,7 +3329,52 @@ async function confirmChangeRole() {
     renderEmployeeRolesPanel();
     applyRoleUI();
 }
+/* ---------------- CHANGE EMPLOYMENT STATUS ---------------- */
+let pendingChangeStatusEmpId = null;
 
+function openChangeStatusPopup(empId) {
+    if (!isManager()) return showToast('Only managers can change employment status', 'denied');
+    const emp = employees.find(e => e.id === empId);
+    if (!emp) return;
+    pendingChangeStatusEmpId = empId;
+    $('changeStatusIntro').innerHTML =
+        `Set the employment status for <strong>${esc(emp.name)}</strong>. ` +
+        `This is shown in the employee list.`;
+    $('changeStatusSelect').value = emp.employmentStatus || 'full_time';
+    $('popupOverlay').classList.add('active');
+    $('changeStatusPopup').classList.add('active');
+}
+
+function closeChangeStatusPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('changeStatusPopup').classList.remove('active');
+    pendingChangeStatusEmpId = null;
+}
+
+async function confirmChangeStatus() {
+    if (!pendingChangeStatusEmpId) return;
+    if (!isManager()) return showToast('Only managers can change employment status', 'denied');
+    const emp = employees.find(e => e.id === pendingChangeStatusEmpId);
+    if (!emp) return;
+
+    const newStatus = $('changeStatusSelect').value;
+    if (!['full_time','part_time'].includes(newStatus)) return;
+
+    if (newStatus === emp.employmentStatus) {
+        closeChangeStatusPopup();
+        return;
+    }
+
+    const { error } = await sb.from('profiles')
+        .update({ employment_status: newStatus })
+        .eq('id', emp.id);
+    if (error) return showToast('Could not update status: ' + error.message, 'denied');
+
+    emp.employmentStatus = newStatus;
+    closeChangeStatusPopup();
+    showToast(`${emp.name} is now ${newStatus === 'part_time' ? 'Part-Time' : 'Full-Time'}`, 'success');
+    renderEmployeeRolesPanel();
+}
 /* ---------------- DELETE USER ---------------- */
 let pendingDeleteEmpId = null;
 function openDeleteUserPopup(empId) {
@@ -3458,6 +3595,8 @@ $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('cancelNotifSettingsBtn').addEventListener('click', closeNotifSettings);
 $('saveNotifSettingsBtn').addEventListener('click', saveNotifSettings);
 $('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
+    $('cancelChangeStatusBtn').addEventListener('click', closeChangeStatusPopup);
+$('confirmChangeStatusBtn').addEventListener('click', confirmChangeStatus);
 $('prevMonthBtn').addEventListener('click', async () => {
     if (currentMonth === 0) { currentMonth = 11; currentYear--; } else currentMonth--;
     await preloadDailyServerForMonth(currentYear, currentMonth);
@@ -3521,6 +3660,8 @@ $('popupOverlay').addEventListener('click', () => {
     closeStaffingSettings();
     closeLunchSettings();
     closeChangeRolePopup();
+        closeChangeStatusPopup();   // <-- add this line
+
     closeUnavailabilityPopup();
     closeTimeoffDotPopup();
     closeDenyTimeoffPopup();
