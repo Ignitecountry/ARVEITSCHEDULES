@@ -71,8 +71,8 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
    pending = yellow, approved = green, denied = gray
    ============================================================ */
 .cal-day.timeoff-pending, .calendar-day.timeoff-pending {
-    background:#fdf6e3 !important;
-    border-color:#e0c88a !important;
+    background:#6b1818 !important;
+    border-color:	#4a0f0f !important;
     color:#6b5523;
 }
 .cal-day.timeoff-pending .event-title, .calendar-day.timeoff-pending .event-title { color:#b3862d; }
@@ -589,6 +589,45 @@ td.shift-cell.unavail-conflict-hover {
 .change-role-popup select { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
 .change-role-popup select:focus { outline:2px solid #a8c9b9; border-color:transparent; }
 
+        /* ============================================================
+   DENY TIMEOFF — reason picker popup
+   ============================================================ */
+.deny-timeoff-popup {
+    background:#fff;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,40,20,.2);
+    padding:20px;
+    border:1px solid #d0e2d9;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+    width:calc(100% - 32px);
+    max-width:420px;
+    display:none;
+    max-height:90vh;
+    overflow-y:auto;
+}
+.deny-timeoff-popup.active { display:block; }
+.deny-timeoff-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+.deny-timeoff-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+.deny-timeoff-popup select,
+.deny-timeoff-popup textarea {
+    width:100%;
+    padding:8px 12px;
+    border:1px solid #d0dfd7;
+    border-radius:12px;
+    font-size:.9rem;
+    margin-bottom:12px;
+    background:white;
+    color:#1e2b2f;
+}
+.deny-timeoff-popup select:focus,
+.deny-timeoff-popup textarea:focus {
+    outline:2px solid #a8c9b9;
+    border-color:transparent;
+}
 .role-actions { display:flex; flex-direction:column; gap:6px; align-items:stretch; }
 .role-change-btn { background:transparent; color:#1e4a3b; border:1px solid #b8ccc2; border-radius:20px; padding:5px 12px; font-size:.7rem; font-weight:500; cursor:pointer; transition:.15s; white-space:nowrap; }
 .role-change-btn:hover { background:#eef4f0; }
@@ -1173,7 +1212,31 @@ td.shift-cell.unavail-conflict-hover {
         <button class="btn-small" id="confirmChangeRoleBtn"><i class="fas fa-check"></i> Save role</button>
     </div>
 </div>
-    
+    <!-- ===== DENY TIMEOFF — reason picker (added) ===== -->
+<div class="deny-timeoff-popup" id="denyTimeoffPopup">
+    <h3><i class="fas fa-times-circle" style="color:#a1411c;"></i> Deny time-off request</h3>
+    <p id="denyTimeoffIntro" style="font-size:.85rem;color:#5b746a;margin-bottom:12px;"></p>
+
+    <label>Reason</label>
+    <select id="denyReasonSelect">
+        <option value="">— pick a reason —</option>
+        <option value="Too short notice">Too short notice</option>
+        <option value="Too many people already requested off">Too many people already requested off</option>
+        <option value="Unable to find coverage">Unable to find coverage</option>
+        <option value="You may take the time off if you can find your own coverage">You may take the time off if you can find your own coverage</option>
+        <option value="__custom">Other (type below)</option>
+    </select>
+
+    <div id="denyCustomReasonWrap" style="display:none;margin-top:8px;">
+        <label>Custom reason</label>
+        <textarea id="denyCustomReasonInput" rows="3" placeholder="Explain why this request is denied..."></textarea>
+    </div>
+
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelDenyTimeoffBtn">Cancel</button>
+        <button class="btn-small btn-danger" id="confirmDenyTimeoffBtn"><i class="fas fa-times"></i> Deny request</button>
+    </div>
+</div>
 <div class="toast-container" id="toastContainer"></div>
 <script>
 const SUPABASE_URL = 'https://tgkwfhlcaqymdryvhyhn.supabase.co';
@@ -2806,6 +2869,7 @@ async function copyToNextWeek() {
 async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
 /* ---------------- TIME OFF ---------------- */
+
 function openTimeoffPopup() {
     const s = ymd(addDays(today, 7));
     $('timeoffStartInput').value = s; $('timeoffEndInput').value = s; $('timeoffReasonInput').value = '';
@@ -2873,6 +2937,7 @@ async function submitTimeoff() {
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit'; }
     }
 }
+
 function renderTimeoffRequestsPanel() {
     if (!isManagerOrAssistant()) return;
     const oneDayAgo = new Date(Date.now() - 24*60*60*1000);
@@ -2887,21 +2952,102 @@ function renderTimeoffRequestsPanel() {
         return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${isDenied ? '<span class="urgent-tag" style="background:#f8dede;color:#a1411c;">Already denied (too late)</span>' : (urgent ? '<span class="urgent-tag">Less than 2 weeks away</span>' : '')}</div><div class="request-actions">${isDenied ? '<em style="color:#a1411c;font-size:.7rem;">Denied</em>' : `<button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button>`}</div></div>`;
     }).join('');
 }
+
+/* ---------------- TIME-OFF DENY (with reason) ---------------- */
+let pendingDenyTimeoffId = null;
+
+function openDenyTimeoffPopup(id) {
+    if (!isManagerOrAssistant()) return showToast('Only managers can deny time off', 'denied');
+    const req = timeoffRequests.find(r => r.id === id);
+    if (!req) return;
+    pendingDenyTimeoffId = id;
+    $('denyTimeoffIntro').innerHTML =
+        `Denying request from <strong>${esc(req.empName)}</strong> ` +
+        `(${formatDateShort(req.start)} – ${formatDateShort(req.end)}). ` +
+        `The reason will be included in the email/SMS sent to them.`;
+    $('denyReasonSelect').value = '';
+    $('denyCustomReasonInput').value = '';
+    $('denyCustomReasonWrap').style.display = 'none';
+    $('popupOverlay').classList.add('active');
+    $('denyTimeoffPopup').classList.add('active');
+}
+
+function closeDenyTimeoffPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('denyTimeoffPopup').classList.remove('active');
+    pendingDenyTimeoffId = null;
+}
+
+async function confirmDenyTimeoff() {
+    if (!pendingDenyTimeoffId) return;
+    if (!isManagerOrAssistant()) return showToast('Only managers can deny time off', 'denied');
+    const req = timeoffRequests.find(r => r.id === pendingDenyTimeoffId);
+    if (!req) return closeDenyTimeoffPopup();
+
+    const sel = $('denyReasonSelect').value;
+    const custom = $('denyCustomReasonInput').value.trim();
+    const reason = sel === '__custom' ? custom : sel;
+
+    if (!reason) return showToast('Pick or type a denial reason', 'warning');
+
+    const { error } = await sb.from('timeoff')
+        .update({ status: 'denied', denied_reason: reason })
+        .eq('id', req.id);
+    if (error) return showToast('Could not deny: ' + error.message, 'denied');
+
+    await loadTimeoff();
+    rebuildTimeoffMaps();
+    renderTimeoffRequestsPanel();
+    renderCalendar();
+    closeDenyTimeoffPopup();
+
+    const range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
+    showToast(`Time-off DENIED for ${req.empName} (${range})`, 'denied');
+
+    // Include the reason in both email and SMS
+    api({
+        action: 'notify',
+        userId: req.empId,
+        subject: 'Your time-off request was denied',
+        message: `Your time-off request for ${range} has been DENIED.\n\nReason: ${reason}`
+    });
+    api({
+        action: 'sms',
+        userId: req.empId,
+        message: `Your time-off request for ${range} was DENIED. Reason: ${reason}`
+    });
+}
+
+/* ---------- decideTimeoff: approve directly, deny opens reason popup ---------- */
 window.decideTimeoff = async function (id, status) {
-    const req = timeoffRequests.find(r => r.id === id); if (!req) return;
-    const { error } = await sb.from('timeoff').update({ status }).eq('id', id);
+    if (status === 'denied') {
+        openDenyTimeoffPopup(id);
+        return;
+    }
+    // Approve path
+    const req = timeoffRequests.find(r => r.id === id);
+    if (!req) return;
+    const { error } = await sb.from('timeoff').update({ status: 'approved' }).eq('id', id);
     if (error) return showToast('Could not update: ' + error.message, 'denied');
     await loadTimeoff();
     rebuildTimeoffMaps();
     renderTimeoffRequestsPanel();
     renderCalendar();
-    const word = status === 'approved' ? 'APPROVED' : 'DENIED', range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
-    showToast(`Time-off ${status} for ${req.empName} (${range})`, status === 'approved' ? '' : 'denied');
-    api({ action: 'notify', userId: req.empId, subject: `Your time-off request was ${status}`, message: `Your time-off request for ${range} has been ${word}.` });
-    api({ action: 'sms', userId: req.empId, message: `Your time-off request for ${range} has been ${word}.` });
+    const range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
+    showToast(`Time-off approved for ${req.empName} (${range})`, 'success');
+    api({
+        action: 'notify',
+        userId: req.empId,
+        subject: 'Your time-off request was approved',
+        message: `Your time-off request for ${range} has been APPROVED.`
+    });
+    api({
+        action: 'sms',
+        userId: req.empId,
+        message: `Your time-off request for ${range} has been APPROVED.`
+    });
 };
-
-/* ---------------- EMPLOYEE ROLES + CHANGE ROLE ---------------- */
+    /*---------------- EMPLOYEE ROLES + CHANGE ROLE ---------------- */
 function renderEmployeeRolesPanel() {
     if (!isManagerOrAssistant()) return;
     const el = $('employeeRolesList');
@@ -3220,6 +3366,13 @@ $('coveragePublishBtn').addEventListener('click', () => {
     const cb = coveragePublishCallback;
     if (cb) cb();
 });
+    $('denyReasonSelect').addEventListener('change', () => {
+    const custom = $('denyReasonSelect').value === '__custom';
+    $('denyCustomReasonWrap').style.display = custom ? 'block' : 'none';
+    if (custom) setTimeout(() => $('denyCustomReasonInput').focus(), 30);
+});
+$('cancelDenyTimeoffBtn').addEventListener('click', closeDenyTimeoffPopup);
+$('confirmDenyTimeoffBtn').addEventListener('click', confirmDenyTimeoff);
 $('staffingSettingsBtn').addEventListener('click', openStaffingSettings);
 $('cancelStaffingSettingsBtn').addEventListener('click', closeStaffingSettings);
 $('saveStaffingSettingsBtn').addEventListener('click', saveStaffingSettings);
