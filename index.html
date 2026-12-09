@@ -1302,8 +1302,8 @@ let currentUnavail = { recurring: [], one_off: [], notes: '' };
 let myUnavailability = null;
 let allUnavailability = {};      // { userId: { recurring:[], one_off:[], notes } }
 
-let myTimeoffByDate  = {};       // "YYYY-MM-DD" -> 'pending'|'approved'|'denied'  (own only)
-let allTimeoffByDate = {};       // "YYYY-MM-DD" -> [ {user_id,user_name,status,reason} ]  (managers)
+let myTimeoffByDate  = {};       // "YYYY-MM-DD" -> 'pending'|'approved'|'denied'
+let allTimeoffByDate = {};       // "YYYY-MM-DD" -> [ {user_id,user_name,status,reason} ]
 
 function weekKey(date) { return `${date.getFullYear()}-${date.getMonth()+1}-${date.getDate()}`; }
 function formatDateShort(d) {
@@ -1723,8 +1723,6 @@ function rebuildMyTimeoffMap() {
     if (!currentUser) return;
     (timeoffRequests || []).forEach(r => {
         if (r.empId !== currentUser.id) return;
-        const key = ymd(r.start);
-        // We treat the range: mark every day between start and end
         const days = Math.round((r.end - r.start) / 864e5);
         for (let i = 0; i <= days; i++) {
             const dstr = ymd(addDays(r.start, i));
@@ -1744,7 +1742,7 @@ function rebuildAllTimeoffMap() {
     const nameById = {};
     (employees || []).forEach(e => { nameById[e.id] = e.name; });
     (timeoffRequests || []).forEach(r => {
-        if (r.status === 'denied') return; // denied → no dot for managers
+        if (r.status === 'denied') return;
         const days = Math.round((r.end - r.start) / 864e5);
         for (let i = 0; i <= days; i++) {
             const dstr = ymd(addDays(r.start, i));
@@ -1905,12 +1903,9 @@ function applyRoleUI() {
     $('employeeLockNote').style.display = m ? 'none' : 'inline';
     $('todayCard').classList.toggle('hidden', m);
     $('tomorrowCard').classList.toggle('hidden', m);
-
-    // Bar visible for all roles; both buttons visible for all
     $('employeeTimeoffBar').classList.remove('hidden');
-    if ($('requestTimeOffBtn'))       $('requestTimeOffBtn').style.display = 'inline-flex';
+    if ($('requestTimeOffBtn'))        $('requestTimeOffBtn').style.display = 'inline-flex';
     if ($('requestUnavailabilityBtn')) $('requestUnavailabilityBtn').style.display = 'inline-flex';
-
     $('managerPanelGrid').classList.toggle('hidden', !m);
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
     const settingsBtn = $('staffingSettingsBtn');
@@ -1985,7 +1980,6 @@ function renderCalendar() {
         const evs = getEventsForDate(dateObj);
         const isToday = year === today.getFullYear() && month === today.getMonth() && d === today.getDate();
 
-        // ---- Time-off indicators per role ----
         let toClass = '';
         let dotsHtml = '';
         if (currentUser && currentUser.role === 'employee') {
@@ -1996,7 +1990,7 @@ function renderCalendar() {
             if (list.length) {
                 const n = list.length;
                 const size = Math.max(6, Math.min(12, Math.floor(60 / n)));
-                dotsHtml = `<div class="timeoff-dots">` + list.map((r, i) => {
+                dotsHtml = `<div class="timeoff-dots">` + list.map(r => {
                     const title = `${r.user_name} — ${r.status}${r.reason ? ' — ' + r.reason : ''}`;
                     return `<span class="timeoff-dot ${r.status}" data-dot-date="${dateKey}" style="width:${size}px;height:${size}px;" title="${esc(title)}"></span>`;
                 }).join('') + `</div>`;
@@ -2423,7 +2417,6 @@ function attachDropTarget(td) {
         e.dataTransfer.dropEffect = dragPayload.duplicate ? 'copy' : 'move';
         td.classList.add('drop-hover');
 
-        // Conflict check: red highlight if target's unavailability overlaps the moved shift
         const dstEmpId = td.dataset.empId;
         const dstDay   = +td.dataset.dayIdx;
         const srcEmpId = dragPayload.empId;
@@ -2586,7 +2579,6 @@ function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
         $('deleteShiftBtn').style.display = 'none';
     }
 
-    // ---- initial unavailability hint ----
     const hintEl = $('shiftEditorUnavailHint');
     const hintTextEl = $('shiftEditorUnavailText');
     const dayDate = addDays(weekStartDate, dayIdx);
@@ -2779,16 +2771,15 @@ async function approveAllChanges() {
     }
     await doPublishWeek();
 }
+
 /* ---------- Build a per-user change summary string for the email body ---------- */
 function formatShiftForEmail(s) {
     return `${formatTime(s.start_time)} – ${formatTime(s.end_time)} (${s.position || 'Shift'})`;
 }
-
 function buildUserScheduleChangeMessage(weekStart, changes) {
     const lines = [];
     lines.push(`Your schedule for the week of ${formatDateShort(weekStart)} has been updated.`);
     lines.push('');
-
     if (changes.added.length) {
         lines.push('ADDED:');
         changes.added.forEach(c => lines.push(`  • ${c.dayLabel}: ${formatShiftForEmail(c.shift)}`));
@@ -2836,7 +2827,6 @@ async function doPublishWeek() {
     const weekFrom = ymd(weekStartDate);
     const weekTo = ymd(addDays(weekStartDate, 6));
 
-    // 1. Fetch existing rows for the week
     let existingQ = sb.from('shifts')
         .select('id, user_id, shift_date, start_time, end_time, position')
         .gte('shift_date', weekFrom)
@@ -2845,9 +2835,8 @@ async function doPublishWeek() {
     const { data: existingRows, error: selectErr } = await existingQ;
     if (selectErr) return showToast('Could not read existing shifts: ' + selectErr.message, 'denied');
 
-    // 2. Build per-user, per-day maps for diffing
     const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-    const oldByUser = {};   // { userId: { 'YYYY-MM-DD': [shifts] } }
+    const oldByUser = {};
     (existingRows || []).forEach(r => {
         if (!oldByUser[r.user_id]) oldByUser[r.user_id] = {};
         if (!oldByUser[r.user_id][r.shift_date]) oldByUser[r.user_id][r.shift_date] = [];
@@ -2860,8 +2849,7 @@ async function doPublishWeek() {
         newByUser[r.user_id][r.shift_date].push(r);
     });
 
-    // 3. Compute per-user change details for the email
-    const userChangeDetails = {};   // { userId: { added:[], removed:[], changed:[] } }
+    const userChangeDetails = {};
     const allUserIds = new Set([...Object.keys(oldByUser), ...Object.keys(newByUser)]);
     allUserIds.forEach(uid => {
         const oldDays = oldByUser[uid] || {};
@@ -2877,37 +2865,27 @@ async function doPublishWeek() {
 
             const oldList = oldDays[dateStr] || [];
             const newList = newDays[dateStr] || [];
-
-            // Signature: start-end-position
             const sig = s => `${s.start_time || s.start}-${s.end_time || s.end}-${s.position || ''}`;
             const oldSigs = oldList.map(sig);
             const newSigs = newList.map(sig);
 
-            // Removed = in old, not in new
             oldList.forEach(s => {
-                const sS = sig(s);
-                if (!newSigs.includes(sS)) {
-                    details.removed.push({ dayLabel, shift: { start_time: s.start_time || s.start, end_time: s.end_time || s.end, position: s.position } });
+                if (!newSigs.includes(sig(s))) {
+                    details.removed.push({ dayLabel, shift: { start_time: s.start_time, end_time: s.end_time, position: s.position } });
                 }
             });
-            // Added = in new, not in old
             newList.forEach(s => {
-                const sS = sig(s);
-                if (!oldSigs.includes(sS)) {
-                    details.added.push({ dayLabel, shift: { start_time: s.start_time || s.start, end_time: s.end_time || s.end, position: s.position } });
+                if (!oldSigs.includes(sig(s))) {
+                    details.added.push({ dayLabel, shift: { start_time: s.start_time, end_time: s.end_time, position: s.position } });
                 }
             });
 
-            // Changed = same date, same position, different time
-            // Only report as "changed" if counts match and there's a time diff,
-            // otherwise the add/remove pair already describes it.
             if (oldList.length === newList.length && oldList.length > 0) {
                 const oldSorted = [...oldList].sort((a,b) => (a.position||'').localeCompare(b.position||''));
                 const newSorted = [...newList].sort((a,b) => (a.position||'').localeCompare(b.position||''));
                 for (let i = 0; i < oldSorted.length; i++) {
                     const o = oldSorted[i], n = newSorted[i];
                     if (sig(o) !== sig(n) && (o.position || '') === (n.position || '')) {
-                        // Remove the add+remove pair for this one and record as "changed"
                         const rIdx = details.removed.findIndex(r => r.dayLabel === dayLabel && sig({start_time:r.shift.start_time,end_time:r.shift.end_time,position:r.shift.position}) === sig(o));
                         const aIdx = details.added.findIndex(a => a.dayLabel === dayLabel && sig({start_time:a.shift.start_time,end_time:a.shift.end_time,position:a.shift.position}) === sig(n));
                         if (rIdx !== -1) details.removed.splice(rIdx, 1);
@@ -2929,13 +2907,10 @@ async function doPublishWeek() {
 
     const changedUserIds = Object.keys(userChangeDetails);
 
-    // 4. Insert new rows
     if (rows.length) {
         const { error: insertErr } = await sb.from('shifts').insert(rows);
         if (insertErr) return showToast('Could not save new shifts: ' + insertErr.message, 'denied');
     }
-
-    // 5. Delete old rows
     const existingIds = (existingRows || []).map(r => r.id);
     if (existingIds.length) {
         const { error: deleteErr } = await sb.from('shifts').delete().in('id', existingIds);
@@ -2948,7 +2923,6 @@ async function doPublishWeek() {
     await loadWeekShifts();
     renderSchedule();
 
-    // 6. Notify ONLY the users whose shifts actually changed, with full detail
     if (changedUserIds.length) {
         for (const uid of changedUserIds) {
             const message = buildUserScheduleChangeMessage(weekStartDate, userChangeDetails[uid]);
@@ -2987,7 +2961,6 @@ async function copyToNextWeek() {
 async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
 /* ---------------- TIME OFF ---------------- */
-
 function openTimeoffPopup() {
     const s = ymd(addDays(today, 7));
     $('timeoffStartInput').value = s; $('timeoffEndInput').value = s; $('timeoffReasonInput').value = '';
@@ -3002,17 +2975,13 @@ function checkTimeoffWarning() {
 let timeoffSubmitting = false;
 async function submitTimeoff() {
     if (timeoffSubmitting) return;
-    // All roles can request time off now
     if (!currentUser) return;
-
     const a = $('timeoffStartInput').value, b = $('timeoffEndInput').value;
     if (!a || !b) return showToast('Please select start and end dates');
     if (b < a) return showToast('End date must be after start date');
-
     timeoffSubmitting = true;
     const btn = $('submitTimeoffBtn');
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending…'; }
-
     try {
         const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
         if (daysNotice < 14) {
@@ -3055,7 +3024,6 @@ async function submitTimeoff() {
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit'; }
     }
 }
-
 function renderTimeoffRequestsPanel() {
     if (!isManagerOrAssistant()) return;
     const oneDayAgo = new Date(Date.now() - 24*60*60*1000);
@@ -3089,40 +3057,31 @@ function openDenyTimeoffPopup(id) {
     $('popupOverlay').classList.add('active');
     $('denyTimeoffPopup').classList.add('active');
 }
-
 function closeDenyTimeoffPopup() {
     $('popupOverlay').classList.remove('active');
     $('denyTimeoffPopup').classList.remove('active');
     pendingDenyTimeoffId = null;
 }
-
 async function confirmDenyTimeoff() {
     if (!pendingDenyTimeoffId) return;
     if (!isManagerOrAssistant()) return showToast('Only managers can deny time off', 'denied');
     const req = timeoffRequests.find(r => r.id === pendingDenyTimeoffId);
     if (!req) return closeDenyTimeoffPopup();
-
     const sel = $('denyReasonSelect').value;
     const custom = $('denyCustomReasonInput').value.trim();
     const reason = sel === '__custom' ? custom : sel;
-
     if (!reason) return showToast('Pick or type a denial reason', 'warning');
-
     const { error } = await sb.from('timeoff')
         .update({ status: 'denied', denied_reason: reason })
         .eq('id', req.id);
     if (error) return showToast('Could not deny: ' + error.message, 'denied');
-
     await loadTimeoff();
     rebuildTimeoffMaps();
     renderTimeoffRequestsPanel();
     renderCalendar();
     closeDenyTimeoffPopup();
-
     const range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
     showToast(`Time-off DENIED for ${req.empName} (${range})`, 'denied');
-
-    // Include the reason in both email and SMS
     api({
         action: 'notify',
         userId: req.empId,
@@ -3136,13 +3095,11 @@ async function confirmDenyTimeoff() {
     });
 }
 
-/* ---------- decideTimeoff: approve directly, deny opens reason popup ---------- */
 window.decideTimeoff = async function (id, status) {
     if (status === 'denied') {
         openDenyTimeoffPopup(id);
         return;
     }
-    // Approve path
     const req = timeoffRequests.find(r => r.id === id);
     if (!req) return;
     const { error } = await sb.from('timeoff').update({ status: 'approved' }).eq('id', id);
@@ -3165,7 +3122,8 @@ window.decideTimeoff = async function (id, status) {
         message: `Your time-off request for ${range} has been APPROVED.`
     });
 };
-    /*---------------- EMPLOYEE ROLES + CHANGE ROLE ---------------- */
+
+/* ---------------- EMPLOYEE ROLES ---------------- */
 function renderEmployeeRolesPanel() {
     if (!isManagerOrAssistant()) return;
     const el = $('employeeRolesList');
@@ -3184,12 +3142,10 @@ function renderEmployeeRolesPanel() {
         const emailHtml = emp.email
             ? `<span class="role-email"><i class="fas fa-envelope" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.email)}</span>`
             : `<span class="role-email missing" style="color:#a0b8ab;font-style:italic;"><i class="fas fa-envelope" style="font-size:.65rem;margin-right:4px;"></i>No email on file</span>`;
-
         const unavailSummary = summarizeUnavailability(emp.id);
         const unavailHtml = unavailSummary
             ? `<span class="role-unavail"><i class="fas fa-calendar-times" style="font-size:.6rem;margin-right:4px;color:#a1411c;"></i>${esc(unavailSummary)}</span>`
             : `<span class="role-unavail" style="color:#a0b8ab;font-style:italic;"><i class="fas fa-calendar-times" style="font-size:.6rem;margin-right:4px;"></i>No unavailability set</span>`;
-
         return `<div class="role-row" data-emp="${emp.id}">
             <div class="role-toggles">
                 <label><input type="checkbox" data-type="foh" ${types.includes('foh') ? 'checked' : ''}> FOH (Server)</label>
@@ -3208,7 +3164,6 @@ function renderEmployeeRolesPanel() {
             </div>
         </div>`;
     }).join('');
-
     el.querySelectorAll('.role-row').forEach(row => {
         row.querySelectorAll('input[type="checkbox"]').forEach(cb => {
             cb.addEventListener('change', async () => {
@@ -3238,7 +3193,6 @@ function renderEmployeeRolesPanel() {
             });
         });
     });
-
     el.querySelectorAll('[data-delete-user]').forEach(btn => {
         btn.addEventListener('click', () => openDeleteUserPopup(btn.dataset.deleteUser));
     });
@@ -3247,7 +3201,7 @@ function renderEmployeeRolesPanel() {
     });
 }
 
-/* ---------------- CHANGE ROLE POPUP ---------------- */
+/* ---------------- CHANGE ROLE ---------------- */
 let pendingChangeRoleEmpId = null;
 function openChangeRolePopup(empId) {
     if (!isManager()) return showToast('Only managers can change system roles', 'denied');
@@ -3484,13 +3438,6 @@ $('coveragePublishBtn').addEventListener('click', () => {
     const cb = coveragePublishCallback;
     if (cb) cb();
 });
-    $('denyReasonSelect').addEventListener('change', () => {
-    const custom = $('denyReasonSelect').value === '__custom';
-    $('denyCustomReasonWrap').style.display = custom ? 'block' : 'none';
-    if (custom) setTimeout(() => $('denyCustomReasonInput').focus(), 30);
-});
-$('cancelDenyTimeoffBtn').addEventListener('click', closeDenyTimeoffPopup);
-$('confirmDenyTimeoffBtn').addEventListener('click', confirmDenyTimeoff);
 $('staffingSettingsBtn').addEventListener('click', openStaffingSettings);
 $('cancelStaffingSettingsBtn').addEventListener('click', closeStaffingSettings);
 $('saveStaffingSettingsBtn').addEventListener('click', saveStaffingSettings);
@@ -3531,7 +3478,7 @@ $('timeoffStartInput').addEventListener('change', checkTimeoffWarning);
 $('cancelTimeoffBtn').addEventListener('click', closeTimeoffPopup);
 $('submitTimeoffBtn').addEventListener('click', submitTimeoff);
 
-/* ---- NEW: unavailability + timeoff dot wiring ---- */
+/* ---- Unavailability + timeoff dot wiring ---- */
 if ($('requestUnavailabilityBtn')) $('requestUnavailabilityBtn').addEventListener('click', openUnavailabilityPopup);
 if ($('cancelUnavailabilityBtn'))  $('cancelUnavailabilityBtn').addEventListener('click', closeUnavailabilityPopup);
 if ($('saveUnavailabilityBtn'))    $('saveUnavailabilityBtn').addEventListener('click', saveUnavailability);
@@ -3540,6 +3487,15 @@ if ($('addOneOffUnavailBtn'))      $('addOneOffUnavailBtn').addEventListener('cl
 if ($('closeTimeoffDotPopupBtn'))  $('closeTimeoffDotPopupBtn').addEventListener('click', closeTimeoffDotPopup);
 if ($('shiftStart'))               $('shiftStart').addEventListener('change', refreshShiftEditorConflict);
 if ($('shiftEnd'))                 $('shiftEnd').addEventListener('change', refreshShiftEditorConflict);
+
+/* ---- Deny timeoff popup wiring ---- */
+$('denyReasonSelect').addEventListener('change', () => {
+    const custom = $('denyReasonSelect').value === '__custom';
+    $('denyCustomReasonWrap').style.display = custom ? 'block' : 'none';
+    if (custom) setTimeout(() => $('denyCustomReasonInput').focus(), 30);
+});
+$('cancelDenyTimeoffBtn').addEventListener('click', closeDenyTimeoffPopup);
+$('confirmDenyTimeoffBtn').addEventListener('click', confirmDenyTimeoff);
 
 $('cancelShiftBtn').addEventListener('click', closeShiftEditor);
 $('saveShiftBtn').addEventListener('click', saveShift);
@@ -3567,6 +3523,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeChangeRolePopup();
     closeUnavailabilityPopup();
     closeTimeoffDotPopup();
+    closeDenyTimeoffPopup();
     $('dailyServerPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 });
