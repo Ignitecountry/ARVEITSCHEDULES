@@ -610,6 +610,31 @@ td.shift-cell.unavail-conflict-hover {
     overflow-y:auto;
 }
         /* ============================================================
+   EMPLOYMENT STATUS BADGE — above hours chip
+   Same style as the original roles-panel badge
+   ============================================================ */
+.emp-status-badge {
+    display:inline-block;
+    font-size:.6rem;
+    font-weight:700;
+    letter-spacing:.4px;
+    text-transform:uppercase;
+    padding:2px 8px;
+    border-radius:30px;
+    margin-top:3px;
+    width:fit-content;
+}
+.emp-status-badge.full_time {
+    background:#e4f0ea;
+    color:#1e4a3b;
+    border:1px solid #b8ccc2;
+}
+.emp-status-badge.part_time {
+    background:#fdf6e3;
+    color:#8a6c1e;
+    border:1px solid #e0c88a;
+}
+        /* ============================================================
    CHANGE STATUS POPUP (full-time / part-time)
    ============================================================ */
 .change-status-popup {
@@ -3225,9 +3250,14 @@ function renderEmployeeRolesPanel() {
     el.innerHTML = list.map(emp => {
         const types = emp.types || [];
         const job = emp.job || jobTitleFromTypes(types);
-        const status = emp.employmentStatus || 'full_time';
-        const statusLabel = status === 'part_time' ? 'Part-Time' : 'Full-Time';
-
+     const status = emp.employmentStatus || 'full_time';
+const statusLabel = status === 'part_time' ? 'Part-Time' : 'Full-Time';
+td0.innerHTML = `<div class="employee-cell">
+    <span class="name">${esc(emp.name)}${ot && isMgr ? ' <span class="overtime-badge">OT</span>' : ''}</span>
+    <span class="role-tag">${esc(emp.job || '')}</span>
+    <span class="emp-status-badge ${status}">${statusLabel}</span>
+    <span class="week-total ${ot ? 'ot' : ''}">${total}h / wk</span>
+</div>`;
         const phoneHtml = emp.phone
             ? `<span class="role-phone-display"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.phone)}</span>`
             : `<span class="role-phone-display missing"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>No phone on file</span>`;
