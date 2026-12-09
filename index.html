@@ -2419,8 +2419,15 @@ function renderGroupTable(tbody, group, groupKey) {
         total = Math.round(total * 10) / 10;
         const ot = total > 40;
         const td0 = document.createElement('td');
-        td0.innerHTML = `<div class="employee-cell"><span class="name">${esc(emp.name)}${ot && isMgr ? ' <span class="overtime-badge">OT</span>' : ''}</span><span class="role-tag">${esc(emp.job || '')}</span><span class="week-total ${ot ? 'ot' : ''}">${total}h / wk</span></div>`;
-        tr.appendChild(td0);
+const status = emp.employmentStatus || 'full_time';
+const statusLabel = status === 'part_time' ? 'PT' : 'FT';
+const statusFull  = status === 'part_time' ? 'Part-Time' : 'Full-Time';
+td0.innerHTML = `<div class="employee-cell">
+    <span class="name">${esc(emp.name)}${ot && isMgr ? ' <span class="overtime-badge">OT</span>' : ''}</span>
+    <span class="role-tag">${esc(emp.job || '')}</span>
+    <span class="emp-status-badge ${status}" title="${statusFull}">${statusLabel}</span>
+    <span class="week-total ${ot ? 'ot' : ''}">${total}h / wk</span>
+</div>`;        tr.appendChild(td0);
         for (let d = 0; d < 7; d++) {
             const td = document.createElement('td');
             td.className = 'shift-cell';
