@@ -7,7 +7,8 @@
     <title>Arveit Schedules</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
-        { margin:0; padding:0; box-sizing:border-box; font-family:system-ui,'Segoe UI',Roboto,'Helvetica Neue',sans-serif; }
+*{
+     margin:0; padding:0; box-sizing:border-box; font-family:system-ui,'Segoe UI',Roboto,'Helvetica Neue',sans-serif; }
 body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; display:flex; justify-content:center; align-items:flex-start; }
 .app-container { max-width:1440px; width:100%; background:#c0e4d3; border-radius:24px; box-shadow:0 20px 40px -10px rgba(30,70,50,.15); overflow:hidden; padding:20px; border:1px solid #dde9e2; }
 .login-screen { position:fixed; inset:0; background:linear-gradient(135deg,#1e4a3b 0%,#2a6b55 100%); display:flex; align-items:center; justify-content:center; z-index:5000; padding:16px; }
@@ -71,8 +72,8 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
    pending = yellow, approved = green, denied = gray
    ============================================================ */
 .cal-day.timeoff-pending, .calendar-day.timeoff-pending {
-    background:#6b1818 !important;
-    border-color:	#4a0f0f !important;
+    background:#fdf6e3 !important;
+    border-color:#e0c88a !important;
     color:#6b5523;
 }
 .cal-day.timeoff-pending .event-title, .calendar-day.timeoff-pending .event-title { color:#b3862d; }
@@ -117,7 +118,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
     flex:0 0 auto;
     /* width/height set inline by JS based on count */
 }
-.timeoff-dot.pending  { background:#6b1818; }
+.timeoff-dot.pending  { background:#d4a74c; }
 .timeoff-dot.approved { background:#2e9e5b; }
 /* denied requests are never rendered as dots */
 
@@ -859,14 +860,6 @@ td.shift-cell.unavail-conflict-hover {
         </div>
     </div>
 
-    <div class="today-card hidden" id="todayCard">
-        <div>
-            <div class="today-label">Your schedule · Today</div>
-            <div class="today-name" id="todayEmployeeName">—</div>
-            <div class="today-date" id="todayDateStr">—</div>
-        </div>
-        <div class="today-shift-info" id="todayShiftInfo"><div class="no-shift">No shift today</div></div>
-    </div>
 <div class="today-card hidden" id="todayCard">
     <div>
         <div class="today-label">Your schedule · Today</div>
@@ -1668,7 +1661,7 @@ async function loadEmployees() {
             job: p.job || jobTitleFromTypes(types),
             type: p.type, types, companyId: p.company_id || null,
             role: p.role || 'employee',
-            employmentStatus: p.employment_status || 'full_time',   // ← NEW
+            employmentStatus: p.employment_status || 'full_time',
             shifts: Array.from({ length: 7 }, () => [])
         };
     });
@@ -3225,7 +3218,9 @@ function renderEmployeeRolesPanel() {
         return;
     }
     const list = [...employees].sort((a, b) => a.name.localeCompare(b.name));
-    el.innerHTML = 
+    el.innerHTML = list.map(emp => {
+        const types = Array.isArray(emp.types) ? emp.types : (emp.type ? [emp.type] : []);
+        const job = emp.job || jobTitleFromTypes(types);
 
         const phoneHtml = emp.phone
             ? `<span class="role-phone-display"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.phone)}</span>`
@@ -3665,7 +3660,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeStaffingSettings();
     closeLunchSettings();
     closeChangeRolePopup();
-        closeChangeStatusPopup();   // <-- add this line
+    closeChangeStatusPopup();
 
     closeUnavailabilityPopup();
     closeTimeoffDotPopup();
