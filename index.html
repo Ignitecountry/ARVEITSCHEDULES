@@ -2423,7 +2423,7 @@ function renderGroupTable(tbody, group, groupKey) {
         const ot = total > 40;
         const td0 = document.createElement('td');
 const status = emp.employmentStatus || 'full_time';
-const statusLabel = status === 'part_time' ? 'PT' : 'FT';
+const statusLabel = status === 'part_time' ? 'Part-Time' : 'Full-Time';
 const statusFull  = status === 'part_time' ? 'Part-Time' : 'Full-Time';
 td0.innerHTML = `<div class="employee-cell">
     <span class="name">${esc(emp.name)}${ot && isMgr ? ' <span class="overtime-badge">OT</span>' : ''}</span>
@@ -3225,11 +3225,7 @@ function renderEmployeeRolesPanel() {
         return;
     }
     const list = [...employees].sort((a, b) => a.name.localeCompare(b.name));
-    el.innerHTML = list.map(emp => {
-        const types = emp.types || [];
-        const job = emp.job || jobTitleFromTypes(types);
-        const status = emp.employmentStatus || 'full_time';
-        const statusLabel = status === 'part_time' ? 'Part-Time' : 'Full-Time';
+    el.innerHTML = 
 
         const phoneHtml = emp.phone
             ? `<span class="role-phone-display"><i class="fas fa-phone" style="font-size:.65rem;margin-right:4px;"></i>${esc(emp.phone)}</span>`
@@ -3251,7 +3247,6 @@ function renderEmployeeRolesPanel() {
             <div class="role-person">
                 <span class="role-name">${esc(emp.name)}</span>
                 <span class="role-job" data-job-label>${esc(job)}</span>
-                <span class="role-status ${status}" data-status-label>${statusLabel}</span>
                 ${emailHtml}
                 ${phoneHtml}
                 ${unavailHtml}
