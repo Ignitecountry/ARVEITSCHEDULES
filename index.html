@@ -2250,9 +2250,7 @@ function renderCalendar() {
             const [y, m, d] = day.dataset.date.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
             const evs = getEventsForDate(dateObj);
-            const toHits = getTimeoffRequestsForDate(dateObj);
             if (isManagerOrAssistant()) {
-                if (toHits.length) return;
                 openEventEditor(dateObj);
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
