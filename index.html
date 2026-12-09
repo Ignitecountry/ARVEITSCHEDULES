@@ -1091,7 +1091,7 @@ td.shift-cell.unavail-conflict-hover {
 </div>
 
 <div class="event-editor-popup" id="eventEditorPopup">
-    <h3><i class="fas fa-calendar-plus"></i> Add calendar event</h3>
+    <h3><i class="fas fa-calendar-plus"></i> <span id="eventEditorHeading">Add calendar event</span></h3>
     <label>Event title</label>
     <input type="text" id="eventTitleInput" placeholder="e.g. Staff meeting" value="Team meeting">
     <label>Date</label>
@@ -2297,6 +2297,8 @@ let calResizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(calResizeTimer); calResizeTimer = setTimeout(adjustCalendarFontSizes, 120); });
 
 /* ---------------- EVENT EDITOR ---------------- */
+let editingEventId = null;
+
 function syncNthWeekdayVisibility() {
     const show = $('repeatSelect').value === 'nth_weekday';
     $('nthWeekdayOptions').style.display = show ? 'block' : 'none';
@@ -2304,6 +2306,9 @@ function syncNthWeekdayVisibility() {
 function openEventEditor(dateObj) {
     if (!isManagerOrAssistant()) return showToast('Only managers can add calendar events');
     const d = dateObj || new Date(currentYear, currentMonth, 15);
+    editingEventId = null;
+    $('eventEditorHeading').textContent = 'Add calendar event';
+    $('saveEventBtn').textContent = 'Save event';
     $('eventDateInput').value = ymd(d);
     $('eventTitleInput').value = '';
     $('repeatSelect').value = 'none';
@@ -2313,15 +2318,38 @@ function openEventEditor(dateObj) {
     syncNthWeekdayVisibility();
     const evs = getEventsForDate(d);
     $('existingEvents').innerHTML = evs.length
-        ? `<label>Events on this day</label>` + evs.map(ev => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f4f9f6;border:1px solid #d0e2d9;border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:.8rem;"><span>${esc(ev.title)}${describeRepeat(ev)}</span><button class="btn-small btn-danger" data-delev="${ev.id}"><i class="fas fa-trash"></i> Delete</button></div>`).join('')
+        ? `<label>Events on this day</label>` + evs.map(ev => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f4f9f6;border:1px solid #d0e2d9;border-radius:10px;padding:6px 10px;margin-bottom:8px;font-size:.8rem;"><span>${esc(ev.title)}${describeRepeat(ev)}</span><div style="display:flex;gap:5px;flex-shrink:0;"><button class="btn-small btn-outline" data-editev="${ev.id}">${ev.repeat !== 'none' ? 'Edit series' : 'Edit'}</button><button class="btn-small btn-danger" data-delev="${ev.id}"><i class="fas fa-trash"></i> Delete</button></div></div>`).join('')
         : '';
     $('popupOverlay').classList.add('active');
     $('eventEditorPopup').classList.add('active');
     setTimeout(() => $('eventTitleInput').focus(), 50);
 }
-function closeEventEditor() { $('popupOverlay').classList.remove('active'); $('eventEditorPopup').classList.remove('active'); }
+function closeEventEditor() {
+    $('popupOverlay').classList.remove('active');
+    $('eventEditorPopup').classList.remove('active');
+    editingEventId = null;
+    $('eventEditorHeading').textContent = 'Add calendar event';
+    $('saveEventBtn').textContent = 'Save event';
+}
 
 $('existingEvents').addEventListener('click', async e => {
+    const editButton = e.target.closest('[data-editev]');
+    if (editButton) {
+        const ev = calendarEvents.find(x => String(x.id) === editButton.dataset.editev);
+        if (!ev) return;
+        editingEventId = ev.id;
+        $('eventEditorHeading').textContent = ev.repeat !== 'none' ? 'Edit recurring event series' : 'Edit calendar event';
+        $('eventTitleInput').value = ev.title;
+        $('eventDateInput').value = ymd(ev.date);
+        $('repeatSelect').value = ev.repeat || 'none';
+        const defaultOrdinal = Math.min(Math.ceil(ev.date.getDate() / 7), 4);
+        $('nthWeekdaySelect').value = String(ev.repeatWeekday == null ? ev.date.getDay() : ev.repeatWeekday);
+        $('nthOrdinalSelect').value = String(ev.repeatOrdinal == null ? defaultOrdinal : ev.repeatOrdinal);
+        $('saveEventBtn').textContent = 'Update event';
+        syncNthWeekdayVisibility();
+        $('eventTitleInput').focus();
+        return;
+    }
     const b = e.target.closest('[data-delev]'); if (!b) return;
     const ev = calendarEvents.find(x => String(x.id) === b.dataset.delev); if (!ev) return;
     if (!confirm(ev.repeat !== 'none' ? `Delete "${ev.title}" and ALL its repeats?` : `Delete "${ev.title}"?`)) return;
@@ -2344,19 +2372,23 @@ async function saveEvent() {
             return showToast('Pick an occurrence and a weekday');
         }
     }
-    const { error } = await sb.from('events').insert({
+    const payload = {
         title,
         event_date: dateVal,
         repeat,
         repeat_weekday: repeatWeekday,
         repeat_ordinal: repeatOrdinal,
         company_id: currentUser.companyId
-    });
-    if (error) return showToast('Could not save: ' + error.message, 'denied');
+    };
+    const isEditing = editingEventId !== null;
+    const { error } = isEditing
+        ? await sb.from('events').update(payload).eq('id', editingEventId)
+        : await sb.from('events').insert(payload);
+    if (error) return showToast(`Could not ${isEditing ? 'update' : 'save'} event: ` + error.message, 'denied');
     closeEventEditor();
     await loadEvents();
     renderCalendar();
-    showToast('Event saved', 'success');
+    showToast(isEditing ? 'Event updated' : 'Event saved', 'success');
 }
 
 /* ================= DAILY SERVER ASSIGNMENTS ================= */
@@ -2438,8 +2470,8 @@ function openDailyServerPopup(dateStr) {
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
                     <input type="text" class="label-edit" data-label-key="${labelKey}"
-                           value="${esc(labelVal)}" ${canEditLabels ? '' : 'disabled'}
-                           title="${canEditLabels ? 'Edit label (applies to all future days)' : 'Only managers can edit this label'}">
+                           value="${esc(labelVal)}" data-initial-label="${esc(labelVal)}" ${canEditLabels ? '' : 'disabled'}
+                           title="${canEditLabels ? 'Edit label (applies to future days that have not been saved)' : 'Only managers can edit this label'}">
                     <select data-server-key="${serverKey}">
                         <option value="">— select server —</option>
                         ${(() => {
@@ -2477,7 +2509,8 @@ async function saveDailyServer() {
             const sec = dailySections.find(s => s.key === sectionKey);
             const originalField = sec?.fields.find(f => fieldSlug(f) === slug) || slug.replace(/_/g, ' ');
             const newLabel = inp.value.trim();
-            if (newLabel && newLabel !== originalField) {
+            const initialLabel = (inp.dataset.initialLabel || '').trim();
+            if (newLabel && newLabel !== initialLabel && newLabel !== originalField) {
                 labelEdits.push({ sectionKey, slug, originalField, newLabel });
             }
         }
