@@ -756,7 +756,7 @@ td.shift-cell.unavail-conflict-hover {
 @media (max-width:600px) {
     body { padding:2px; }
     .app-container { padding:14px; border-radius:18px; }
-    .daily-server-popup { width:calc(100vw - 5px); max-width:none; padding:8px; border-radius:8px; }
+    .daily-server-popup { width:calc(100vw - 16px); max-width:none; padding:14px; border-radius:16px; }
     .daily-server-field select { font-size:.68rem; }
     .brand h1 { font-size:1.3rem; }
     .brand span { font-size:.75rem; }
@@ -1554,10 +1554,11 @@ function calcHours(start, end) {
     let raw = (eh + em / 60) - (sh + sm / 60);
     if (raw === 0) return { raw: 0, hours: 0, lunch: false, invalid: true };
     if (raw < 0) raw += 24;
-    const lunch = raw > 6;
+    const lunchDeduction = raw >= 8 ? 1 : raw > 6 ? 0.5 : 0;
+    const lunch = lunchDeduction > 0;
     return {
         raw: Math.round(raw * 100) / 100,
-        hours: Math.round((raw - (lunch ? 0.5 : 0)) * 10) / 10,
+        hours: Math.round((raw - lunchDeduction) * 10) / 10,
         lunch,
         invalid: false
     };
@@ -2212,8 +2213,7 @@ function renderCalendar() {
                 const n = list.length;
                 const size = Math.max(6, Math.min(12, Math.floor(60 / n)));
                 dotsHtml = `<div class="timeoff-dots">` + list.map(r => {
-                    const title = `${r.user_name} — ${r.status}${r.reason ? ' — ' + r.reason : ''}`;
-                    return `<span class="timeoff-dot ${r.status}" data-dot-date="${dateKey}" style="width:${size}px;height:${size}px;" title="${esc(title)}"></span>`;
+                    return `<span class="timeoff-dot ${r.status}" style="width:${size}px;height:${size}px;" title="Time-off request"></span>`;
                 }).join('') + `</div>`;
             }
         }
@@ -2252,8 +2252,8 @@ function renderCalendar() {
             const evs = getEventsForDate(dateObj);
             const toHits = getTimeoffRequestsForDate(dateObj);
             if (isManagerOrAssistant()) {
-                if (toHits.length) openTimeoffListPopup(dateObj, toHits);
-                else openEventEditor(dateObj);
+                if (toHits.length) return;
+                openEventEditor(dateObj);
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
             }
@@ -2263,12 +2263,6 @@ function renderCalendar() {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             openDailyServerPopup(btn.dataset.dailyDate);
-        });
-    });
-    document.querySelectorAll('.timeoff-dot').forEach(dot => {
-        dot.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openTimeoffDotPopup(dot.dataset.dotDate);
         });
     });
 }
@@ -3254,16 +3248,12 @@ async function submitTimeoff() {
 }
 function renderTimeoffRequestsPanel() {
     if (!isManagerOrAssistant()) return;
-    const oneDayAgo = new Date(Date.now() - 24*60*60*1000);
     const pending = timeoffRequests.filter(r => r.status === 'pending');
-    const recentDenied = timeoffRequests.filter(r => r.status === 'denied' && r.requestedAt > oneDayAgo);
-    const all = [...pending, ...recentDenied];
     $('timeoffCountBadge').innerText = `${pending.length} pending`;
-    if (!all.length) { $('timeoffRequestsList').innerHTML = '<div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div>'; return; }
-    $('timeoffRequestsList').innerHTML = [...all].sort((a, b) => a.start - b.start).map(req => {
+    if (!pending.length) { $('timeoffRequestsList').innerHTML = '<div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div>'; return; }
+    $('timeoffRequestsList').innerHTML = [...pending].sort((a, b) => a.start - b.start).map(req => {
         const urgent = Math.round((req.start - today) / 864e5) < 14;
-        const isDenied = req.status === 'denied';
-        return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${isDenied ? '<span class="urgent-tag" style="background:#f8dede;color:#a1411c;">Already denied (too late)</span>' : (urgent ? '<span class="urgent-tag">Less than 2 weeks away</span>' : '')}</div><div class="request-actions">${isDenied ? '<em style="color:#a1411c;font-size:.7rem;">Denied</em>' : `<button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button>`}</div></div>`;
+        return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${urgent ? '<span class="urgent-tag">Less than 2 weeks away</span>' : ''}</div><div class="request-actions"><button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button></div></div>`;
     }).join('');
 }
 
