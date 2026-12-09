@@ -2779,9 +2779,45 @@ async function approveAllChanges() {
     }
     await doPublishWeek();
 }
+/* ---------- Build a per-user change summary string for the email body ---------- */
+function formatShiftForEmail(s) {
+    return `${formatTime(s.start_time)} – ${formatTime(s.end_time)} (${s.position || 'Shift'})`;
+}
+
+function buildUserScheduleChangeMessage(weekStart, changes) {
+    const lines = [];
+    lines.push(`Your schedule for the week of ${formatDateShort(weekStart)} has been updated.`);
+    lines.push('');
+
+    if (changes.added.length) {
+        lines.push('ADDED:');
+        changes.added.forEach(c => lines.push(`  • ${c.dayLabel}: ${formatShiftForEmail(c.shift)}`));
+        lines.push('');
+    }
+    if (changes.removed.length) {
+        lines.push('REMOVED:');
+        changes.removed.forEach(c => lines.push(`  • ${c.dayLabel}: ${formatShiftForEmail(c.shift)}`));
+        lines.push('');
+    }
+    if (changes.changed.length) {
+        lines.push('CHANGED:');
+        changes.changed.forEach(c => {
+            lines.push(`  • ${c.dayLabel}:`);
+            lines.push(`      was: ${formatShiftForEmail(c.from)}`);
+            lines.push(`      now: ${formatShiftForEmail(c.to)}`);
+        });
+        lines.push('');
+    }
+    lines.push('Log in to the app to see your full updated schedule.');
+    return lines.join('\n');
+}
+
 async function doPublishWeek() {
-    const key = weekKey(weekStartDate); if (!pendingWeeks.has(key)) return;
-    const pending = pendingWeeks.get(key), rows = [];
+    const key = weekKey(weekStartDate);
+    if (!pendingWeeks.has(key)) return;
+
+    const pending = pendingWeeks.get(key);
+    const rows = [];
     employees.forEach(emp => {
         const days = pending.shifts[emp.id] || emp.shifts;
         days.forEach((dayArr, i) => {
@@ -2796,58 +2832,140 @@ async function doPublishWeek() {
             });
         });
     });
+
     const weekFrom = ymd(weekStartDate);
     const weekTo = ymd(addDays(weekStartDate, 6));
-    let existingQ = sb.from('shifts').select('id, user_id, shift_date, start_time, end_time, position')
+
+    // 1. Fetch existing rows for the week
+    let existingQ = sb.from('shifts')
+        .select('id, user_id, shift_date, start_time, end_time, position')
         .gte('shift_date', weekFrom)
         .lte('shift_date', weekTo);
     if (currentUser?.companyId) existingQ = existingQ.eq('company_id', currentUser.companyId);
     const { data: existingRows, error: selectErr } = await existingQ;
     if (selectErr) return showToast('Could not read existing shifts: ' + selectErr.message, 'denied');
-    const existingIds = (existingRows || []).map(r => r.id);
-    const oldByUser = new Map();
+
+    // 2. Build per-user, per-day maps for diffing
+    const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+    const oldByUser = {};   // { userId: { 'YYYY-MM-DD': [shifts] } }
     (existingRows || []).forEach(r => {
-        const sig = `${r.shift_date}|${r.start_time}-${r.end_time}|${r.position || ''}`;
-        if (!oldByUser.has(r.user_id)) oldByUser.set(r.user_id, []);
-        oldByUser.get(r.user_id).push(sig);
+        if (!oldByUser[r.user_id]) oldByUser[r.user_id] = {};
+        if (!oldByUser[r.user_id][r.shift_date]) oldByUser[r.user_id][r.shift_date] = [];
+        oldByUser[r.user_id][r.shift_date].push(r);
     });
-    oldByUser.forEach(arr => arr.sort());
-    const newByUser = new Map();
+    const newByUser = {};
     rows.forEach(r => {
-        const sig = `${r.shift_date}|${r.start_time}-${r.end_time}|${r.position || ''}`;
-        if (!newByUser.has(r.user_id)) newByUser.set(r.user_id, []);
-        newByUser.get(r.user_id).push(sig);
+        if (!newByUser[r.user_id]) newByUser[r.user_id] = {};
+        if (!newByUser[r.user_id][r.shift_date]) newByUser[r.user_id][r.shift_date] = [];
+        newByUser[r.user_id][r.shift_date].push(r);
     });
-    newByUser.forEach(arr => arr.sort());
-    const allUserIds = new Set([...oldByUser.keys(), ...newByUser.keys()]);
-    const changedUserIds = [];
+
+    // 3. Compute per-user change details for the email
+    const userChangeDetails = {};   // { userId: { added:[], removed:[], changed:[] } }
+    const allUserIds = new Set([...Object.keys(oldByUser), ...Object.keys(newByUser)]);
     allUserIds.forEach(uid => {
-        const a = JSON.stringify(oldByUser.get(uid) || []);
-        const b = JSON.stringify(newByUser.get(uid) || []);
-        if (a !== b) changedUserIds.push(uid);
+        const oldDays = oldByUser[uid] || {};
+        const newDays = newByUser[uid] || {};
+        const details = { added: [], removed: [], changed: [] };
+
+        const allDates = new Set([...Object.keys(oldDays), ...Object.keys(newDays)]);
+        allDates.forEach(dateStr => {
+            const dayIdx = Math.round((parseYmd(dateStr) - weekStartDate) / 864e5);
+            const dayLabel = (dayIdx >= 0 && dayIdx < 7)
+                ? `${dayLabels[dayIdx]} ${parseYmd(dateStr).getMonth()+1}/${parseYmd(dateStr).getDate()}`
+                : dateStr;
+
+            const oldList = oldDays[dateStr] || [];
+            const newList = newDays[dateStr] || [];
+
+            // Signature: start-end-position
+            const sig = s => `${s.start_time || s.start}-${s.end_time || s.end}-${s.position || ''}`;
+            const oldSigs = oldList.map(sig);
+            const newSigs = newList.map(sig);
+
+            // Removed = in old, not in new
+            oldList.forEach(s => {
+                const sS = sig(s);
+                if (!newSigs.includes(sS)) {
+                    details.removed.push({ dayLabel, shift: { start_time: s.start_time || s.start, end_time: s.end_time || s.end, position: s.position } });
+                }
+            });
+            // Added = in new, not in old
+            newList.forEach(s => {
+                const sS = sig(s);
+                if (!oldSigs.includes(sS)) {
+                    details.added.push({ dayLabel, shift: { start_time: s.start_time || s.start, end_time: s.end_time || s.end, position: s.position } });
+                }
+            });
+
+            // Changed = same date, same position, different time
+            // Only report as "changed" if counts match and there's a time diff,
+            // otherwise the add/remove pair already describes it.
+            if (oldList.length === newList.length && oldList.length > 0) {
+                const oldSorted = [...oldList].sort((a,b) => (a.position||'').localeCompare(b.position||''));
+                const newSorted = [...newList].sort((a,b) => (a.position||'').localeCompare(b.position||''));
+                for (let i = 0; i < oldSorted.length; i++) {
+                    const o = oldSorted[i], n = newSorted[i];
+                    if (sig(o) !== sig(n) && (o.position || '') === (n.position || '')) {
+                        // Remove the add+remove pair for this one and record as "changed"
+                        const rIdx = details.removed.findIndex(r => r.dayLabel === dayLabel && sig({start_time:r.shift.start_time,end_time:r.shift.end_time,position:r.shift.position}) === sig(o));
+                        const aIdx = details.added.findIndex(a => a.dayLabel === dayLabel && sig({start_time:a.shift.start_time,end_time:a.shift.end_time,position:a.shift.position}) === sig(n));
+                        if (rIdx !== -1) details.removed.splice(rIdx, 1);
+                        if (aIdx !== -1) details.added.splice(aIdx, 1);
+                        details.changed.push({
+                            dayLabel,
+                            from: { start_time: o.start_time, end_time: o.end_time, position: o.position },
+                            to:   { start_time: n.start_time, end_time: n.end_time, position: n.position }
+                        });
+                    }
+                }
+            }
+        });
+
+        if (details.added.length || details.removed.length || details.changed.length) {
+            userChangeDetails[uid] = details;
+        }
     });
+
+    const changedUserIds = Object.keys(userChangeDetails);
+
+    // 4. Insert new rows
     if (rows.length) {
         const { error: insertErr } = await sb.from('shifts').insert(rows);
         if (insertErr) return showToast('Could not save new shifts: ' + insertErr.message, 'denied');
     }
+
+    // 5. Delete old rows
+    const existingIds = (existingRows || []).map(r => r.id);
     if (existingIds.length) {
         const { error: deleteErr } = await sb.from('shifts').delete().in('id', existingIds);
         if (deleteErr) {
             showToast('Saved new shifts, but could not remove old ones: ' + deleteErr.message, 'warning');
         }
     }
+
     pendingWeeks.delete(key);
     await loadWeekShifts();
     renderSchedule();
+
+    // 6. Notify ONLY the users whose shifts actually changed, with full detail
     if (changedUserIds.length) {
-        const subject = 'Your schedule was updated';
-        const message = `Your shifts for the week of ${formatDateShort(weekStartDate)} were updated. Log in to see your new schedule.`;
         for (const uid of changedUserIds) {
-            await broadcastNotify({ email: true, sms: false, subject, message, userId: uid });
+            const message = buildUserScheduleChangeMessage(weekStartDate, userChangeDetails[uid]);
+            await broadcastNotify({
+                email: true,
+                sms: false,
+                subject: 'Your schedule was updated',
+                message,
+                userId: uid
+            });
         }
-        showToast(`Schedule published — notified ${changedUserIds.length} employee${changedUserIds.length === 1 ? '' : 's'} whose shifts changed.`, 'success');
+        showToast(
+            `Schedule published — emailed ${changedUserIds.length} employee${changedUserIds.length === 1 ? '' : 's'} whose shifts changed.`,
+            'success'
+        );
     } else {
-        showToast('Schedule published — no individual shifts changed.', 'success');
+        showToast('Schedule published — no individual shifts changed, so no emails were sent.', 'success');
     }
 }
 function discardAllChanges() {
