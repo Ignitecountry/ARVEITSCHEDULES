@@ -1362,9 +1362,9 @@ function jobTitleFromTypes(types) {
 function positionOptionsForTypes(types) {
     const hasFoh = types.includes('foh');
     const hasBoh = types.includes('boh');
-    if (hasFoh && hasBoh) return ['Cook', 'Server', 'Server/Prep', 'Prep Cook', 'Line Cook', 'Line Cook/Cook'];
-    if (hasBoh) return ['Cook', 'Line Cook', 'Line Cook/Cook', 'Prep Cook'];
-    return ['Server', 'Server/Prep'];
+    if (hasFoh && hasBoh) return ['Cook', 'Server', 'Server/Prep', 'Prep Cook', 'Line Cook', 'Line Cook/Cook', 'Cook Training', 'Cook Trainee', 'Server Training', 'Server Trainee'];
+    if (hasBoh) return ['Cook', 'Line Cook', 'Line Cook/Cook', 'Prep Cook', 'Cook Training', 'Cook Trainee'];
+    return ['Server', 'Server/Prep','Server Training','Server Trainee'];
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null, tomorrowShift = null;
