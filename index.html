@@ -444,6 +444,32 @@ td.shift-cell.unavail-conflict-hover {
 .delete-user-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
 .delete-user-popup textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; resize:vertical; }
 .delete-user-popup textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
+.employee-notes-popup {
+    background:#fff;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,40,20,.2);
+    padding:20px;
+    border:1px solid #d0e2d9;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+    width:calc(100% - 32px);
+    max-width:520px;
+    display:none;
+    max-height:90vh;
+    overflow-y:auto;
+}
+.employee-notes-popup.active { display:block; }
+.employee-notes-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+.employee-notes-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+.employee-notes-popup textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; resize:vertical; }
+.employee-notes-popup textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
+.emp-note-item { padding:8px 10px; margin-bottom:6px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:10px; }
+.emp-note-meta { color:#7c9188; font-size:.7rem; margin-bottom:3px; }
+.emp-note-text { color:#1e3f34; font-size:.8rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+.emp-note-empty { color:#7c9188; font-size:.8rem; padding:8px 4px; }
 
 .role-person .role-email { font-size:.72rem; color:#4b6b5e; word-break:break-word; }
 .role-person .role-phone-display { font-size:.72rem; color:#4b6b5e; }
@@ -1221,75 +1247,6 @@ td.shift-cell.unavail-conflict-hover {
 </div>
 
 
-/* ---------------- EMPLOYEE NOTES ---------------- */
-let currentNotesEmpId = null;
-
-async function openEmployeeNotesPopup(empId) {
-    if (!isManagerOrAssistant()) return showToast('Only managers can view employee notes', 'denied');
-    const emp = employees.find(e => e.id === empId);
-    if (!emp) return;
-    currentNotesEmpId = empId;
-    $('employeeNotesName').innerText = emp.name;
-    $('employeeNoteInput').value = '';
-    $('employeeNotesList').innerHTML = '<div class="emp-note-empty"><i class="fas fa-spinner fa-spin"></i> Loading…</div>';
-    $('popupOverlay').classList.add('active');
-    $('employeeNotesPopup').classList.add('active');
-    await loadEmployeeNotes(empId);
-}
-
-function closeEmployeeNotesPopup() {
-    $('popupOverlay').classList.remove('active');
-    $('employeeNotesPopup').classList.remove('active');
-    currentNotesEmpId = null;
-}
-
-async function loadEmployeeNotes(empId) {
-    const { data, error } = await sb
-        .from('employee_notes')
-        .select('id, note, created_at, author_id')
-        .eq('employee_id', empId)
-        .order('created_at', { ascending: false });
-    if (error) {
-        $('employeeNotesList').innerHTML = `<div class="emp-note-empty">Could not load: ${esc(error.message)}</div>`;
-        return;
-    }
-    const rows = data || [];
-    if (!rows.length) {
-        $('employeeNotesList').innerHTML = '<div class="emp-note-empty">No notes yet for this employee.</div>';
-        return;
-    }
-    $('employeeNotesList').innerHTML = rows.map(r => {
-        const dt = new Date(r.created_at);
-        const dateStr = dt.toLocaleString('en-US', {
-            month:'short', day:'numeric', year:'numeric',
-            hour:'numeric', minute:'2-digit'
-        });
-        return `<div class="emp-note-item">
-            <div class="emp-note-meta">${esc(dateStr)}</div>
-            <div class="emp-note-text">${esc(r.note)}</div>
-        </div>`;
-    }).join('');
-}
-
-async function saveEmployeeNote() {
-    if (!currentNotesEmpId) return;
-    if (!isManagerOrAssistant()) return showToast('Only managers can add notes', 'denied');
-    const text = $('employeeNoteInput').value.trim();
-    if (!text) return showToast('Type a note first', 'warning');
-
-    const { error } = await sb.from('employee_notes').insert({
-        employee_id: currentNotesEmpId,
-        author_id: currentUser.id,
-        company_id: currentUser.companyId,
-        note: text
-    });
-    if (error) return showToast('Could not save note: ' + error.message, 'denied');
-
-    $('employeeNoteInput').value = '';
-    showToast('Note saved', 'success');
-    await loadEmployeeNotes(currentNotesEmpId);
-}
-
 
 
 <div class="delete-user-popup" id="deleteUserPopup">
@@ -1424,6 +1381,77 @@ async function saveEmployeeNote() {
         <button class="btn-small" id="saveEmployeeNoteBtn"><i class="fas fa-plus"></i> Add note</button>
     </div>
 </div>
+
+<script>
+/* ---------------- EMPLOYEE NOTES ---------------- */
+let currentNotesEmpId = null;
+
+async function openEmployeeNotesPopup(empId) {
+    if (!isManagerOrAssistant()) return showToast('Only managers can view employee notes', 'denied');
+    const emp = employees.find(e => e.id === empId);
+    if (!emp) return;
+    currentNotesEmpId = empId;
+    $('employeeNotesName').innerText = emp.name;
+    $('employeeNoteInput').value = '';
+    $('employeeNotesList').innerHTML = '<div class="emp-note-empty"><i class="fas fa-spinner fa-spin"></i> Loading…</div>';
+    $('popupOverlay').classList.add('active');
+    $('employeeNotesPopup').classList.add('active');
+    await loadEmployeeNotes(empId);
+}
+
+function closeEmployeeNotesPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('employeeNotesPopup').classList.remove('active');
+    currentNotesEmpId = null;
+}
+
+async function loadEmployeeNotes(empId) {
+    const { data, error } = await sb
+        .from('employee_notes')
+        .select('id, note, created_at, author_id')
+        .eq('employee_id', empId)
+        .order('created_at', { ascending: false });
+    if (error) {
+        $('employeeNotesList').innerHTML = `<div class="emp-note-empty">Could not load: ${esc(error.message)}</div>`;
+        return;
+    }
+    const rows = data || [];
+    if (!rows.length) {
+        $('employeeNotesList').innerHTML = '<div class="emp-note-empty">No notes yet for this employee.</div>';
+        return;
+    }
+    $('employeeNotesList').innerHTML = rows.map(r => {
+        const dt = new Date(r.created_at);
+        const dateStr = dt.toLocaleString('en-US', {
+            month:'short', day:'numeric', year:'numeric',
+            hour:'numeric', minute:'2-digit'
+        });
+        return `<div class="emp-note-item">
+            <div class="emp-note-meta">${esc(dateStr)}</div>
+            <div class="emp-note-text">${esc(r.note)}</div>
+        </div>`;
+    }).join('');
+}
+
+async function saveEmployeeNote() {
+    if (!currentNotesEmpId) return;
+    if (!isManagerOrAssistant()) return showToast('Only managers can add notes', 'denied');
+    const text = $('employeeNoteInput').value.trim();
+    if (!text) return showToast('Type a note first', 'warning');
+
+    const { error } = await sb.from('employee_notes').insert({
+        employee_id: currentNotesEmpId,
+        author_id: currentUser.id,
+        company_id: currentUser.companyId,
+        note: text
+    });
+    if (error) return showToast('Could not save note: ' + error.message, 'denied');
+
+    $('employeeNoteInput').value = '';
+    showToast('Note saved', 'success');
+    await loadEmployeeNotes(currentNotesEmpId);
+}
+</script>
 
     
 <div class="toast-container" id="toastContainer"></div>
@@ -3408,6 +3436,9 @@ function renderEmployeeRolesPanel() {
     el.querySelectorAll('[data-change-status]').forEach(btn => {
         btn.addEventListener('click', () => openChangeStatusPopup(btn.dataset.changeStatus));
     });
+        el.querySelectorAll('[data-notes-user]').forEach(btn => {
+        btn.addEventListener('click', () => openEmployeeNotesPopup(btn.dataset.notesUser));
+    });
 }
 /* ---------------- CHANGE ROLE ---------------- */
 let pendingChangeRoleEmpId = null;
@@ -3710,8 +3741,10 @@ $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
 $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('cancelNotifSettingsBtn').addEventListener('click', closeNotifSettings);
 $('saveNotifSettingsBtn').addEventListener('click', saveNotifSettings);
+$('closeEmployeeNotesBtn').addEventListener('click', closeEmployeeNotesPopup);
+$('saveEmployeeNoteBtn').addEventListener('click', saveEmployeeNote);
 $('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
-    $('cancelChangeStatusBtn').addEventListener('click', closeChangeStatusPopup);
+
 $('confirmChangeStatusBtn').addEventListener('click', confirmChangeStatus);
 $('prevMonthBtn').addEventListener('click', async () => {
     if (currentMonth === 0) { currentMonth = 11; currentYear--; } else currentMonth--;
@@ -3723,6 +3756,7 @@ $('nextMonthBtn').addEventListener('click', async () => {
     await preloadDailyServerForMonth(currentYear, currentMonth);
     renderCalendar();
 });
+
 $('prevWeekBtn').addEventListener('click', () => goWeek(-7));
 $('nextWeekBtn').addEventListener('click', () => goWeek(7));
 $('copyNextWeekBtn').addEventListener('click', copyToNextWeek);
@@ -3781,6 +3815,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeUnavailabilityPopup();
     closeTimeoffDotPopup();
     closeDenyTimeoffPopup();
+    closeEmployeeNotesPopup();
     $('dailyServerPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 });
