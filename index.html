@@ -697,8 +697,20 @@ td.shift-cell.unavail-conflict-hover {
     outline:2px solid #a8c9b9;
     border-color:transparent;
 }
-.role-actions { display:flex; flex-direction:column; gap:6px; align-items:stretch; }
-.role-change-btn { background:transparent; color:#1e4a3b; border:1px solid #b8ccc2; border-radius:20px; padding:5px 12px; font-size:.7rem; font-weight:500; cursor:pointer; transition:.15s; white-space:nowrap; }
+/* Row of actions: Notes on left (vertically centered), rest stacked on right */
+.role-actions {
+    display:flex;
+    align-items:center;
+    gap:10px;
+    justify-content:space-between;
+    min-width:160px;
+}
+.role-actions-right {
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    align-items:stretch;
+}.role-change-btn { background:transparent; color:#1e4a3b; border:1px solid #b8ccc2; border-radius:20px; padding:5px 12px; font-size:.7rem; font-weight:500; cursor:pointer; transition:.15s; white-space:nowrap; }
 .role-change-btn:hover { background:#eef4f0; }
 
 /* ============================================================
@@ -3255,11 +3267,15 @@ function renderEmployeeRolesPanel() {
                 ${unavailHtml}
             </div>
             <div class="role-actions">
+                   <button class="role-notes-btn" data-notes-user="${emp.id}"><i class="fas fa-sticky-note"></i> Notes</button>
+    <div class="role-actions-right">
                 <button class="role-delete-btn" data-delete-user="${emp.id}"><i class="fas fa-user-slash"></i> Delete</button>
                 <button class="role-change-btn" data-change-role="${emp.id}"><i class="fas fa-user-tag"></i> Change role</button>
                 <button class="role-status-btn" data-change-status="${emp.id}"><i class="fas fa-user-clock"></i> Change status</button>
             </div>
         </div>`;
+      
+
     }).join('');
 
     el.querySelectorAll('.role-row').forEach(row => {
