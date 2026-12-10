@@ -1086,13 +1086,12 @@ td.shift-cell.unavail-conflict-hover {
     <div class="schedule-section">
         <div class="schedule-header-bar">
             <button class="btn-small btn-outline" id="lunchSettingsBtn" style="display:none;"><i class="fas fa-utensils"></i> Lunch reminders</button>
-    <h2><i class="fas fa-calendar-week"></i> Weekly schedule</h2>
+    <h2 id="scheduleHeading"><i class="fas fa-calendar-week"></i> <span id="scheduleHeadingText">Weekly schedule</span></h2>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <label for="scheduleViewSelect" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Schedule view</label>
             <select id="scheduleViewSelect" class="btn-small btn-outline schedule-view-select" aria-label="Schedule view">
                 <option value="week">Week view</option>
-                <option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option>
-                <option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option>
+                <option value="day">Day view</option>
             </select>
             <button class="btn-small btn-outline" id="printScheduleBtn" type="button"><i class="fas fa-print"></i> Print</button>
             <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" style="display:none;"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
@@ -3517,9 +3516,9 @@ function handleScheduleGridKeydown(event) {
     const cell = event.target.closest('td.shift-cell');
     if (!cell || cell.hidden) return;
     const tbody = cell.closest('tbody');
-    let dayIdx = Number(cell.dataset.dayIdx);
+    const dayIdx = Number(cell.dataset.dayIdx);
     const daySelect = $('scheduleViewSelect');
-    const dayViewActive = daySelect.value !== 'week';
+    const dayViewActive = daySelect.value === 'day';
     const rows = Array.from(tbody.querySelectorAll('tr')).filter(row => row.querySelector('td.shift-cell'));
     const rowIdx = rows.indexOf(cell.closest('tr'));
 
@@ -3531,14 +3530,7 @@ function handleScheduleGridKeydown(event) {
         if (event.key === 'ArrowRight') nextDay++;
         if (event.key === 'ArrowUp') nextRow--;
         if (event.key === 'ArrowDown') nextRow++;
-        if (dayViewActive && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-            if (nextDay < 0 || nextDay > 6) return;
-            daySelect.value = String(nextDay);
-            applyScheduleView();
-            const targetCell = rows[rowIdx]?.querySelector(`td.shift-cell[data-day-idx="${nextDay}"]`);
-            if (targetCell) focusScheduleCell(targetCell);
-            return;
-        }
+        if (dayViewActive && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) return;
         const targetRow = rows[nextRow];
         const targetCell = targetRow?.querySelector(`td.shift-cell[data-day-idx="${nextDay}"]`);
         if (targetCell) focusScheduleCell(targetCell);
@@ -3546,13 +3538,9 @@ function handleScheduleGridKeydown(event) {
     }
 
     if (/^[1-7]$/.test(event.key)) {
+        if (dayViewActive) return;
         event.preventDefault();
         const targetDay = Number(event.key) - 1;
-        if (dayViewActive) {
-            daySelect.value = String(targetDay);
-            applyScheduleView();
-            dayIdx = targetDay;
-        }
         const targetCell = cell.parentElement.querySelector(`td.shift-cell[data-day-idx="${targetDay}"]`);
         if (targetCell) focusScheduleCell(targetCell);
         return;
@@ -3752,17 +3740,26 @@ function applyScheduleView() {
     const select = $('scheduleViewSelect');
     const schedule = document.querySelector('.schedule-section');
     if (!select || !schedule) return;
-    let dayIdx = select.value === 'week' ? null : Number(select.value);
-    if (dayIdx !== null && (!Number.isInteger(dayIdx) || dayIdx < 0 || dayIdx > 6)) {
+    const dayViewActive = select.value === 'day';
+    if (!dayViewActive && select.value !== 'week') {
         select.value = 'week';
-        dayIdx = null;
     }
+    const dayIdx = dayViewActive ? (today.getDay() + 6) % 7 : null;
     schedule.classList.toggle('day-view', dayIdx !== null);
+    $('scheduleHeadingText').innerText = dayViewActive
+        ? `Daily schedule · ${getDayDateFromWeek(dayIdx).toLocaleDateString('en-US', { weekday: 'long' })}`
+        : 'Weekly schedule';
     document.querySelectorAll('.schedule-section .shifts-table tr').forEach(row => {
         Array.from(row.cells).forEach((cell, cellIdx) => {
             cell.hidden = dayIdx !== null && cellIdx !== 0 && cellIdx !== dayIdx + 1;
         });
     });
+}
+function initializeScheduleView() {
+    const isPhone = window.matchMedia('(max-width: 600px)').matches ||
+        /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
+    $('scheduleViewSelect').value = isPhone ? 'day' : 'week';
+    applyScheduleView();
 }
 function updateTodayCard() {
     if (!currentUser || currentUser.role !== 'employee') {
@@ -5154,6 +5151,7 @@ async function initApp() {
 $('fohShiftsTableBody').addEventListener('keydown', handleScheduleGridKeydown);
 $('bohShiftsTableBody').addEventListener('keydown', handleScheduleGridKeydown);
 $('scheduleViewSelect').addEventListener('change', applyScheduleView);
+initializeScheduleView();
 $('printScheduleBtn').addEventListener('click', () => window.print());
 $('repeatSelect').addEventListener('change', syncNthWeekdayVisibility);
 $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
