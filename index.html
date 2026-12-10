@@ -1,10 +1,15 @@
 <!DOCTYPE html>
-<html lang="en">  
+<html lang="en">
 <head>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Arveit Schedules</title>
+    <meta name="theme-color" content="#1e4a3b">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Arveit Schedules">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="apple-touch-icon" href="./icon.svg">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
 *{
@@ -36,6 +41,29 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .notif-bar { background:#fcf9e8; border-left:4px solid #d4a74c; padding:10px 14px; border-radius:14px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; color:#5e4e2e; flex-wrap:wrap; gap:10px; }
 .notif-bar i { margin-right:6px; color:#b3862d; }
 .notif-actions { display:flex; gap:6px; flex-wrap:wrap; }
+.announcement-bar { background:#edf6f0; border:1px solid #a8c9b9; border-left:4px solid #2a6b55; border-radius:14px; padding:12px 14px; margin-bottom:18px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.announcement-bar.hidden { display:none; }
+.announcement-content { flex:1; min-width:0; }
+.announcement-bar-title { color:#1e4a3b; font-size:.78rem; font-weight:700; margin-bottom:6px; }
+.announcement-item { padding:7px 0; }
+.announcement-item + .announcement-item { border-top:1px solid #d0e2d9; }
+.announcement-item h3 { color:#1e4a3b; font-size:.88rem; margin-bottom:3px; overflow-wrap:anywhere; }
+.announcement-item p { color:#38584b; font-size:.8rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+.announcement-empty { color:#6b7f78; font-size:.78rem; }
+.announcements-popup { background:#fff; border-radius:20px; box-shadow:0 12px 30px rgba(0,40,20,.2); padding:20px; border:1px solid #d0e2d9; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1000; width:calc(100% - 32px); max-width:520px; display:none; max-height:90vh; overflow-y:auto; }
+.announcements-popup.active { display:block; }
+.announcements-popup h3 { margin-bottom:10px; color:#1e4a3b; font-size:1.05rem; }
+.announcements-popup p { color:#5b746a; font-size:.8rem; line-height:1.5; }
+.announcement-manage-item { padding:10px; margin:8px 0; background:#f4f9f6; border:1px solid #d0e2d9; border-radius:10px; }
+.announcement-manage-item h4 { color:#1e4a3b; font-size:.85rem; margin-bottom:4px; overflow-wrap:anywhere; }
+.announcement-manage-item p { color:#4b6b5e; font-size:.75rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+.announcement-manage-actions { display:flex; justify-content:flex-end; gap:6px; margin-top:8px; }
+.announcement-form { margin-top:12px; padding:12px; background:#f8fbf9; border:1px solid #d0e2d9; border-radius:12px; }
+.announcement-form[hidden] { display:none; }
+.announcement-form label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
+.announcement-form input, .announcement-form textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
+.announcement-form textarea { resize:vertical; }
+.announcement-form input:focus, .announcement-form textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
 .ping-btn { background:transparent; border:1px solid #c9b27c; padding:5px 12px; border-radius:30px; font-size:.75rem; font-weight:500; cursor:pointer; color:#5e4e2e; transition:.15s; display:inline-flex; align-items:center; gap:5px; }
 .ping-btn:hover { background:#e7dfc6; }
 .today-card { background:linear-gradient(135deg,#1e4a3b 0%,#2a6b55 100%); color:white; border-radius:20px; padding:18px 20px; margin-bottom:18px; box-shadow:0 10px 25px -5px rgba(30,74,59,.4); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; }
@@ -180,20 +208,11 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .shift-stack { display:flex; flex-direction:column; gap:3px; min-width:0; }
 .shift-block .lunch-icon { position:absolute; top:2px; right:4px; font-size:.55rem; color:#8a6c1e; }
 .shift-block { user-select:none; }
-.shift-block.dragging { opacity:.4; transform:scale(.96); }
-.shift-block.drop-target { outline:2px dashed #d4a74c; outline-offset:1px; background:#fdf6e3; }
+.shift-block.paintable { touch-action:none; }
+.shift-block.selected { outline:2px solid #2a6b55; outline-offset:1px; }
+.shift-block.painting-source { opacity:.55; }
 .shift-block.dup-mode { box-shadow:0 0 0 2px #2a6b55 inset; }
 td.shift-cell.drop-hover { background:#fdf6e3 !important; }
-
-/* ============================================================
-   UNAVAILABILITY CONFLICT — red drop target highlight
-   (JS toggles this class on td.shift-cell while dragging)
-   ============================================================ */
-td.shift-cell.unavail-conflict-hover {
-    background:#f8dede !important;
-    outline:2px dashed #e6a5a5;
-    outline-offset:-2px;
-}
 
 #shiftListEditor { background:#f4f9f6; border:1px solid #d0e2d9; border-radius:12px; padding:8px 10px; margin-bottom:12px; }
 #shiftListEditor h4 { font-size:.8rem; color:#1e4a3b; margin-bottom:6px; }
@@ -435,6 +454,29 @@ td.shift-cell.unavail-conflict-hover {
 .lunch-settings-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
 .lunch-settings-popup input[type="number"] { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
 .lunch-settings-popup input[type="number"]:focus { outline:2px solid #a8c9b9; border-color:transparent; }
+.calendar-subscription-popup {
+    background:#fff;
+    border-radius:20px;
+    box-shadow:0 12px 30px rgba(0,40,20,.2);
+    padding:20px;
+    border:1px solid #d0e2d9;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    z-index:1000;
+    width:calc(100% - 32px);
+    max-width:480px;
+    display:none;
+    max-height:90vh;
+    overflow-y:auto;
+}
+.calendar-subscription-popup.active { display:block; }
+.calendar-subscription-popup h3 { margin-bottom:12px; color:#1e4a3b; font-size:1.05rem; }
+.calendar-subscription-popup p { margin-bottom:12px; color:#5b746a; font-size:.8rem; line-height:1.5; }
+.calendar-subscription-popup label { display:block; margin-bottom:4px; color:#4b6b5e; font-size:.8rem; font-weight:500; }
+.calendar-subscription-popup input { width:100%; padding:8px 10px; border:1px solid #d0dfd7; border-radius:10px; font-size:.8rem; margin-bottom:8px; color:#1e2b2f; }
+.calendar-subscription-popup .calendar-feed-status { min-height:1.2em; font-size:.75rem; }
 .coverage-popup.active, .staffing-settings-popup.active { display:block; }
 .coverage-popup h3, .staffing-settings-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
 .staffing-settings-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
@@ -495,6 +537,9 @@ td.shift-cell.unavail-conflict-hover {
 .broadcast-channels, .notif-prefs-channels { display:flex; gap:12px; margin-bottom:12px; flex-wrap:wrap; }
 .broadcast-channels label, .notif-prefs-channels label { display:flex; align-items:center; gap:6px; font-size:.8rem; color:#1e4a3b; background:#f4f9f6; border:1px solid #d0e2d9; border-radius:30px; padding:6px 12px; cursor:pointer; font-weight:500; }
 .broadcast-channels input[type="checkbox"], .notif-prefs-channels input[type="checkbox"] { accent-color:#2a6b55; cursor:pointer; }
+.notif-push-status { font-size:.76rem; color:#5b746a; margin:-4px 0 12px; }
+.notif-push-status.granted { color:#2a6b55; }
+.notif-push-status.denied, .notif-push-status.unsupported { color:#9a4b36; }
 .timeoff-list-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:10px; margin-bottom:6px; font-size:.8rem; }
 .timeoff-list-item .name { font-weight:600; color:#1e3f34; }
 .timeoff-list-item .status-badge { font-size:.65rem; font-weight:700; padding:2px 8px; border-radius:30px; text-transform:uppercase; }
@@ -883,6 +928,9 @@ td.shift-cell.unavail-conflict-hover {
             <i class="fas fa-user-circle"></i>
             <span class="user-name" id="userNameDisplay">—</span>
             <span id="userRoleDisplay" style="font-size:.7rem;color:#6b7f78;text-transform:uppercase;letter-spacing:.5px;">—</span>
+            <button class="btn-small btn-outline" id="calendarSubscribeBtn" type="button" title="Subscribe to your work calendar">
+                <i class="fas fa-calendar-plus"></i> Calendar
+            </button>
             <button class="notif-settings-btn" id="notifSettingsBtn" title="Notification Settings">
                 <i class="fas fa-cog"></i>
             </button>
@@ -900,6 +948,16 @@ td.shift-cell.unavail-conflict-hover {
             <button class="ping-btn" id="manualSmsBtn"><i class="fas fa-sms"></i> Text team</button>
         </div>
     </div>
+
+    <section class="announcement-bar hidden" id="announcementBar" aria-label="Pinned announcements" aria-live="polite">
+        <div class="announcement-content">
+            <div class="announcement-bar-title"><i class="fas fa-thumbtack"></i> Pinned announcements</div>
+            <div id="announcementList"></div>
+        </div>
+        <button class="btn-small btn-outline" id="manageAnnouncementsBtn" type="button" style="display:none;">
+            <i class="fas fa-bullhorn"></i> Manage
+        </button>
+    </section>
 
 <div class="today-card hidden" id="todayCard">
     <div>
@@ -948,6 +1006,7 @@ td.shift-cell.unavail-conflict-hover {
             <button class="btn-small btn-outline" id="lunchSettingsBtn" style="display:none;"><i class="fas fa-utensils"></i> Lunch reminders</button>
     <h2><i class="fas fa-calendar-week"></i> Weekly schedule</h2>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" style="display:none;"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
         <button class="btn-small btn-outline" id="staffingSettingsBtn" style="display:none;"><i class="fas fa-sliders-h"></i> Edit minimums</button>
         <div class="week-nav">
             <button id="prevWeekBtn"><i class="fas fa-chevron-left"></i></button>
@@ -993,7 +1052,7 @@ td.shift-cell.unavail-conflict-hover {
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
-            <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Tap a shift to edit · drag to move · Alt+drag to duplicate</span>
+            <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Tap to edit · drag to paint · Alt/Ctrl-click shifts to cycle templates · Ctrl+Z to undo</span>
         </div>
     </div>
 
@@ -1033,6 +1092,16 @@ td.shift-cell.unavail-conflict-hover {
                     <i class="fas fa-paper-plane"></i> Send invite
                 </button>
             </div>
+        </div>
+
+        <div class="panel-card">
+            <div class="panel-header"><h3><i class="fas fa-clock"></i> Weekly report</h3></div>
+            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Sent every Monday at 8:00 AM in the selected company timezone.</p>
+            <label for="weeklyReportTimezoneSelect" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Company timezone</label>
+            <select id="weeklyReportTimezoneSelect" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;background:white;color:#1e2b2f;margin-bottom:10px;">
+                <option value="America/Denver">America/Denver (Mountain Time)</option>
+            </select>
+            <button class="btn-small btn-outline" id="saveWeeklyReportTimezoneBtn" type="button">Save timezone</button>
         </div>
 
       <div class="panel-card" style="grid-column:1 / -1;">
@@ -1143,7 +1212,7 @@ td.shift-cell.unavail-conflict-hover {
     <textarea id="timeoffReasonInput" rows="3" placeholder="e.g. Family vacation"></textarea>
     <div class="timeoff-warning hidden" id="timeoffWarning">
         <i class="fas fa-exclamation-triangle"></i>
-        <span>Less than 2 weeks away — this request will be automatically <strong>denied</strong>. You must find your own coverage.</span>
+        <span id="timeoffWarningText"></span>
     </div>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelTimeoffBtn">Cancel</button>
@@ -1220,15 +1289,38 @@ td.shift-cell.unavail-conflict-hover {
 
 <div class="notif-settings-popup" id="notifSettingsPopup">
     <h3><i class="fas fa-cog"></i> Notification Settings</h3>
-    <p style="font-size:0.8rem; color:#5b746a; margin-bottom:12px;">Choose how you want to receive alerts. You must pick at least one.</p>
+    <p style="font-size:0.8rem; color:#5b746a; margin-bottom:12px;">Choose how you want to receive alerts. Select at least one. Push requires browser permission; on iPhone/iPad, add this page to your Home Screen first.</p>
     <div class="notif-prefs-channels">
         <label><input type="checkbox" id="prefEmailChk"> <i class="fas fa-envelope"></i> Email</label>
         <label><input type="checkbox" id="prefSmsChk"> <i class="fas fa-sms"></i> Text message</label>
+        <label><input type="checkbox" id="prefPushChk"> <i class="fas fa-bell"></i> Web push</label>
     </div>
+    <div class="notif-push-status" id="pushStatusText" role="status"></div>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelNotifSettingsBtn">Cancel</button>
         <button class="btn-small" id="saveNotifSettingsBtn">Save Preferences</button>
     </div>
+</div>
+
+<div class="announcements-popup" id="announcementsPopup" role="dialog" aria-modal="true" aria-labelledby="announcementsPopupTitle">
+    <h3 id="announcementsPopupTitle"><i class="fas fa-thumbtack"></i> Manage pinned announcements</h3>
+    <p style="margin-bottom:12px;">Pinned announcements are visible to your company until deleted.</p>
+    <div id="announcementManagementList"></div>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="closeAnnouncementsBtn" type="button">Close</button>
+        <button class="btn-small" id="createAnnouncementBtn" type="button"><i class="fas fa-plus"></i> Pin announcement</button>
+    </div>
+    <form class="announcement-form" id="announcementForm" hidden>
+        <h3 id="announcementFormHeading">Pin announcement</h3>
+        <label for="announcementTitleInput">Title</label>
+        <input id="announcementTitleInput" type="text" maxlength="120" required>
+        <label for="announcementBodyInput">Announcement</label>
+        <textarea id="announcementBodyInput" rows="4" maxlength="2000" required></textarea>
+        <div class="popup-actions">
+            <button class="btn-small btn-outline" id="cancelAnnouncementFormBtn" type="button">Cancel</button>
+            <button class="btn-small" id="saveAnnouncementBtn" type="submit">Pin announcement</button>
+        </div>
+    </form>
 </div>
 
 <div class="timeoff-list-popup" id="timeoffListPopup">
@@ -1249,6 +1341,20 @@ td.shift-cell.unavail-conflict-hover {
     </div>
 </div>
 
+<div class="calendar-subscription-popup" id="calendarSubscriptionPopup">
+    <h3><i class="fas fa-calendar-plus"></i> Subscribe to your calendar</h3>
+    <p>This private feed includes your shifts and shared company events. Add it to Google Calendar using <strong>Other calendars → From URL</strong>, or open the link in Apple Calendar. Calendar apps refresh subscriptions periodically.</p>
+    <p><strong>Keep this link private.</strong> Anyone with it can view this calendar. Regenerating the link revokes the previous one.</p>
+    <label for="calendarFeedUrl">Private subscription URL</label>
+    <input id="calendarFeedUrl" type="url" readonly placeholder="Preparing your private link…">
+    <p class="calendar-feed-status" id="calendarFeedStatus" role="status"></p>
+    <div class="popup-actions" id="calendarFeedActions" style="display:none;">
+        <button class="btn-small btn-outline" id="copyCalendarFeedBtn" type="button">Copy link</button>
+        <a class="btn-small btn-outline" id="openAppleCalendarBtn">Open Apple Calendar</a>
+        <button class="btn-small btn-outline" id="rotateCalendarFeedBtn" type="button">Regenerate link</button>
+        <button class="btn-small" id="closeCalendarSubscriptionBtn" type="button">Close</button>
+    </div>
+</div>
 
 
 
@@ -1292,6 +1398,19 @@ td.shift-cell.unavail-conflict-hover {
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelStaffingSettingsBtn">Cancel</button>
         <button class="btn-small" id="saveStaffingSettingsBtn"><i class="fas fa-check"></i> Save</button>
+    </div>
+</div>
+
+<div class="staffing-settings-popup" id="timeoffNoticeSettingsPopup">
+    <h3><i class="fas fa-calendar-minus"></i> Time-off request notice</h3>
+    <p style="font-size:.8rem;color:#5b746a;margin-bottom:14px;">
+        Requests made with less notice than this setting are automatically denied. Set to 0 to allow requests at any time without a warning or automatic denial; requests still go to the manager for review.
+    </p>
+    <label>Minimum notice (calendar days)</label>
+    <input type="number" id="minNoticeDaysInput" min="0" step="1" value="14">
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelTimeoffNoticeSettingsBtn">Cancel</button>
+        <button class="btn-small" id="saveTimeoffNoticeSettingsBtn"><i class="fas fa-check"></i> Save</button>
     </div>
 </div>
 
@@ -1502,7 +1621,8 @@ function positionOptionsForTypes(types) {
     return ['Server', 'Server/Prep','Server Training','Server Trainee'];
 }
 
-let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], todayShift = null, tomorrowShift = null;
+let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], announcements = [], announcementsChannel = null, todayShift = null, tomorrowShift = null;
+let editingAnnouncementId = null;
 let forcePasswordSet = false;
 let dailyServerCache = {};
 let currentDailyDate = null;
@@ -1511,6 +1631,10 @@ const today = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate());
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
 let weekStartDate = mondayOf(today);
 const pendingWeeks = new Map();
+const scheduleUndoStacks = new Map();
+const selectedShiftKeys = new Set();
+let paintGesture = null;
+let suppressNextShiftClick = false;
 let editingEmpId = null, editingDayIdx = null, editingShiftRowId = null, editingGroupKey = 'foh';
 
 /* ============================================================
@@ -1584,8 +1708,34 @@ async function api(body) {
     }
 }
 
+async function sendWebPushNotification(body) {
+    try {
+        const { data, error } = await sb.functions.invoke('web-push', { body });
+        if (error) {
+            console.error('Web push request failed:', error);
+            showToast('Web push notification could not be sent: ' + error.message, 'warning');
+            return null;
+        }
+        if (data?.failed) {
+            showToast(`${data.failed} web push notification${data.failed === 1 ? '' : 's'} failed`, 'warning');
+        }
+        return data;
+    } catch (error) {
+        console.error('Web push request failed:', error);
+        showToast('Web push notification could not be sent: ' + error.message, 'warning');
+        return null;
+    }
+}
+
 async function broadcastNotify({ email, sms, subject, message, userId }) {
     let emailOk = null, smsOk = null;
+    await sendWebPushNotification({
+        action: 'send',
+        userId: userId || undefined,
+        allCompany: !userId,
+        title: subject || 'Arveit Schedules update',
+        message
+    });
     if (email) {
         const r = await api({ action: 'notify', subject: subject || 'Arveit Schedules update', message, userId });
         emailOk = !!(r && (r.ok === true || r.success === true));
@@ -1671,7 +1821,12 @@ async function handleSignedIn(session) {
         showLoginForm();
         return;
     }
-    const prefs = p.notification_prefs || { email: true, sms: false };
+    const savedPrefs = p.notification_prefs || {};
+    const prefs = {
+        email: savedPrefs.email ?? true,
+        sms: savedPrefs.sms ?? false,
+        push: savedPrefs.push ?? false
+    };
     currentUser = {
         id: p.id, name: p.name, email: p.email, role: p.role,
         phone: p.phone, notifPrefs: prefs,
@@ -1703,7 +1858,9 @@ async function handleAuthChange(event, session) {
         return;
     }
     if (event === 'SIGNED_OUT') {
+        unsubscribeFromAnnouncementChanges();
         currentUser = null;
+        announcements = [];
         showLoginForm();
     }
 }
@@ -1858,6 +2015,194 @@ async function loadEvents() {
         date: parseYmd(r.event_date),
         originDate: parseYmd(r.event_date)
     }));
+}
+function renderAnnouncements() {
+    const manager = isManagerOrAssistant();
+    $('manageAnnouncementsBtn').style.display = manager ? 'inline-flex' : 'none';
+    $('announcementBar').classList.toggle('hidden', !manager && announcements.length === 0);
+    if (!announcements.length) {
+        $('announcementList').innerHTML = manager
+            ? '<p class="announcement-empty">No pinned announcements. Pin one to share it with your team.</p>'
+            : '';
+        return;
+    }
+    $('announcementList').innerHTML = announcements.map(announcement =>
+        `<article class="announcement-item"><h3>${esc(announcement.title)}</h3><p>${esc(announcement.body)}</p></article>`
+    ).join('');
+}
+async function loadAnnouncements() {
+    if (!currentUser?.companyId) {
+        announcements = [];
+        renderAnnouncements();
+        return true;
+    }
+    const { data, error } = await sb.from('announcements')
+        .select('id, title, body, created_at')
+        .eq('company_id', currentUser.companyId)
+        .order('created_at', { ascending: false });
+    if (error) {
+        console.error('Could not load pinned announcements:', error);
+        showToast('Could not load pinned announcements: ' + error.message, 'denied');
+        return false;
+    }
+    announcements = data || [];
+    renderAnnouncements();
+    return true;
+}
+function subscribeToAnnouncementChanges() {
+    if (!currentUser?.companyId) return;
+    if (announcementsChannel) unsubscribeFromAnnouncementChanges();
+    announcementsChannel = sb.channel(`announcements-${currentUser.companyId}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, () => {
+            loadAnnouncements();
+        })
+        .subscribe(status => {
+            if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                console.error('Announcement live updates are unavailable:', status);
+            }
+        });
+}
+function unsubscribeFromAnnouncementChanges() {
+    if (!announcementsChannel) return;
+    const channel = announcementsChannel;
+    announcementsChannel = null;
+    sb.removeChannel(channel).then(status => {
+        if (status !== 'ok') console.warn('Could not close announcement live updates:', status);
+    }).catch(error => {
+        console.error('Could not close announcement live updates:', error);
+    });
+}
+function populateWeeklyReportTimezones(selectedTimezone = 'America/Denver') {
+    const select = $('weeklyReportTimezoneSelect');
+    let timezones = typeof Intl.supportedValuesOf === 'function'
+        ? Intl.supportedValuesOf('timeZone')
+        : ['America/Denver', 'America/Phoenix', 'America/Los_Angeles', 'America/Anchorage',
+            'America/Chicago', 'America/New_York', 'Pacific/Honolulu', 'UTC'];
+    if (!timezones.includes('UTC')) timezones.push('UTC');
+    if (selectedTimezone && !timezones.includes(selectedTimezone)) timezones.push(selectedTimezone);
+    timezones.sort((a, b) => a.localeCompare(b));
+    select.innerHTML = '';
+    timezones.forEach(timezone => {
+        let label = timezone.replace(/_/g, ' ');
+        try {
+            const zoneLabel = new Intl.DateTimeFormat('en-US', {
+                timeZone: timezone, timeZoneName: 'short'
+            }).formatToParts(new Date()).find(part => part.type === 'timeZoneName')?.value;
+            if (zoneLabel) label += ` (${zoneLabel})`;
+        } catch (error) {
+            console.warn('Invalid saved weekly report timezone:', timezone, error);
+        }
+        const option = document.createElement('option');
+        option.value = timezone;
+        option.textContent = label;
+        select.appendChild(option);
+    });
+    select.value = selectedTimezone;
+}
+async function loadWeeklyReportSettings() {
+    if (!isManagerOrAssistant() || !currentUser?.companyId) return;
+    const { data, error } = await sb.from('weekly_report_settings')
+        .select('timezone')
+        .eq('company_id', currentUser.companyId)
+        .maybeSingle();
+    if (error) return showToast('Could not load weekly report settings: ' + error.message, 'denied');
+    populateWeeklyReportTimezones(data?.timezone || 'America/Denver');
+}
+async function saveWeeklyReportTimezone() {
+    if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can change report settings', 'denied');
+    if (!currentUser?.companyId) return showToast('Your account is not linked to a company', 'denied');
+    const timezone = $('weeklyReportTimezoneSelect').value;
+    try {
+        new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+    } catch (error) {
+        return showToast('Choose a valid timezone', 'warning');
+    }
+    const { error } = await sb.from('weekly_report_settings').upsert({
+        company_id: currentUser.companyId,
+        timezone,
+        updated_at: new Date().toISOString()
+    }, { onConflict: 'company_id' });
+    if (error) return showToast('Could not save report timezone: ' + error.message, 'denied');
+    showToast('Weekly report timezone saved', 'success');
+}
+function renderAnnouncementManagementList() {
+    $('announcementManagementList').innerHTML = announcements.length
+        ? announcements.map(announcement => `
+            <div class="announcement-manage-item">
+                <h4>${esc(announcement.title)}</h4>
+                <p>${esc(announcement.body)}</p>
+                <div class="announcement-manage-actions">
+                    <button class="btn-small btn-outline" type="button" data-edit-announcement="${esc(announcement.id)}">Edit</button>
+                    <button class="btn-small btn-danger" type="button" data-delete-announcement="${esc(announcement.id)}"><i class="fas fa-trash"></i> Delete</button>
+                </div>
+            </div>`).join('')
+        : '<p class="announcement-empty">No pinned announcements yet.</p>';
+}
+function resetAnnouncementForm() {
+    editingAnnouncementId = null;
+    $('announcementForm').reset();
+    $('announcementForm').hidden = true;
+    $('announcementFormHeading').textContent = 'Pin announcement';
+    $('saveAnnouncementBtn').textContent = 'Pin announcement';
+}
+function openAnnouncementForm(announcement = null) {
+    if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can manage announcements', 'denied');
+    editingAnnouncementId = announcement ? announcement.id : null;
+    $('announcementTitleInput').value = announcement?.title || '';
+    $('announcementBodyInput').value = announcement?.body || '';
+    $('announcementFormHeading').textContent = announcement ? 'Edit pinned announcement' : 'Pin announcement';
+    $('saveAnnouncementBtn').textContent = announcement ? 'Save changes' : 'Pin announcement';
+    $('announcementForm').hidden = false;
+    $('announcementTitleInput').focus();
+}
+async function openAnnouncementsPopup() {
+    if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can manage announcements', 'denied');
+    if (!await loadAnnouncements()) return;
+    resetAnnouncementForm();
+    renderAnnouncementManagementList();
+    $('popupOverlay').classList.add('active');
+    $('announcementsPopup').classList.add('active');
+}
+function closeAnnouncementsPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('announcementsPopup').classList.remove('active');
+    resetAnnouncementForm();
+}
+async function saveAnnouncement(event) {
+    event.preventDefault();
+    if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can manage announcements', 'denied');
+    if (!currentUser?.companyId) return showToast('Your account is not linked to a company', 'denied');
+
+    const title = $('announcementTitleInput').value.trim();
+    const body = $('announcementBodyInput').value.trim();
+    if (!title || !body) return showToast('Enter both a title and announcement', 'warning');
+    if (title.length > 120 || body.length > 2000) return showToast('The title or announcement is too long', 'warning');
+
+    const payload = { title, body };
+    const isEditing = editingAnnouncementId !== null;
+    const result = isEditing
+        ? await sb.from('announcements').update(payload)
+            .eq('id', editingAnnouncementId).eq('company_id', currentUser.companyId)
+        : await sb.from('announcements').insert({ ...payload, company_id: currentUser.companyId });
+    if (result.error) return showToast('Could not save announcement: ' + result.error.message, 'denied');
+
+    resetAnnouncementForm();
+    const refreshed = await loadAnnouncements();
+    renderAnnouncementManagementList();
+    showToast(isEditing ? 'Announcement updated' : 'Announcement pinned', 'success');
+    if (!refreshed) showToast('The announcement was saved, but the list could not be refreshed.', 'warning');
+}
+async function deleteAnnouncement(id) {
+    if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can manage announcements', 'denied');
+    const announcement = announcements.find(item => String(item.id) === String(id));
+    if (!announcement || !confirm(`Delete the pinned announcement "${announcement.title}"?`)) return;
+    const { error } = await sb.from('announcements').delete()
+        .eq('id', id).eq('company_id', currentUser.companyId);
+    if (error) return showToast('Could not delete announcement: ' + error.message, 'denied');
+    const refreshed = await loadAnnouncements();
+    renderAnnouncementManagementList();
+    showToast('Announcement deleted', 'success');
+    if (!refreshed) showToast('The announcement was deleted, but the list could not be refreshed.', 'warning');
 }
 async function loadTimeoff() {
     let query = sb.from('timeoff').select('*, profiles(name)');
@@ -2132,10 +2477,13 @@ function applyRoleUI() {
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
     const settingsBtn = $('staffingSettingsBtn');
     if (settingsBtn) settingsBtn.style.display = isManager() ? 'inline-flex' : 'none';
+    const timeoffNoticeBtn = $('timeoffNoticeSettingsBtn');
+    if (timeoffNoticeBtn) timeoffNoticeBtn.style.display = isManager() ? 'inline-flex' : 'none';
     const lunchBtn = $('lunchSettingsBtn');
     if (lunchBtn) lunchBtn.style.display = isManager() ? 'inline-flex' : 'none';
     renderTimeoffRequestsPanel();
     renderEmployeeRolesPanel();
+    renderAnnouncements();
 }
 
 /* ---------------- EVENT RECURRENCE ---------------- */
@@ -2573,6 +2921,50 @@ function getEffectiveShifts(emp, dayIdx) {
     }
     return emp.shifts[dayIdx] || [];
 }
+function cloneShiftSchedule(shifts) {
+    const copy = {};
+    Object.keys(shifts || {}).forEach(empId => {
+        copy[empId] = (shifts[empId] || []).map(day => (day || []).map(shift => ({ ...shift })));
+    });
+    return copy;
+}
+function recordScheduleUndo(key) {
+    const hadPending = pendingWeeks.has(key);
+    const stack = scheduleUndoStacks.get(key) || [];
+    stack.push({
+        hadPending,
+        shifts: hadPending ? cloneShiftSchedule(pendingWeeks.get(key).shifts) : null
+    });
+    if (stack.length > 50) stack.shift();
+    scheduleUndoStacks.set(key, stack);
+}
+function undoScheduleChange() {
+    const key = weekKey(weekStartDate);
+    const stack = scheduleUndoStacks.get(key);
+    if (!stack || !stack.length) return false;
+    const previous = stack.pop();
+    if (previous.hadPending) pendingWeeks.set(key, { shifts: previous.shifts });
+    else pendingWeeks.delete(key);
+    if (!stack.length) scheduleUndoStacks.delete(key);
+    selectedShiftKeys.clear();
+    renderSchedule();
+    showToast('Last schedule change undone');
+    return true;
+}
+function clearShiftSelection() {
+    selectedShiftKeys.clear();
+    document.querySelectorAll('.shift-block.selected').forEach(block => block.classList.remove('selected'));
+}
+function shiftSelectionKey(empId, dayIdx, shiftIdx) {
+    return JSON.stringify([empId, dayIdx, shiftIdx]);
+}
+document.addEventListener('keydown', e => {
+    if (!e.ctrlKey || e.key.toLowerCase() !== 'z' || !isManagerOrAssistant()) return;
+    const active = document.activeElement;
+    if (active && active.matches('input, textarea, select, [contenteditable="true"]')) return;
+    if ($('shiftEditorPopup').classList.contains('active')) return;
+    if (undoScheduleChange()) e.preventDefault();
+});
 function renderGroupTable(tbody, group, groupKey) {
     tbody.innerHTML = '';
     const isMgr = isManagerOrAssistant(), key = weekKey(weekStartDate), hasPending = pendingWeeks.has(key);
@@ -2607,13 +2999,31 @@ td0.innerHTML = `<div class="employee-cell">
                     const block = document.createElement('div');
                     const orig = origShifts[idx];
                     const isPending = hasPending && !shiftsEqual(shift, orig);
-                    block.className = 'shift-block' + (isPending ? ' pending' : '');
+                    const selectionKey = shiftSelectionKey(emp.id, d, idx);
+                    block.className = 'shift-block' + (isPending ? ' pending' : '') + (selectedShiftKeys.has(selectionKey) ? ' selected' : '');
                     block.dataset.empId = emp.id;
                     block.dataset.dayIdx = d;
                     block.dataset.shiftIdx = idx;
-                    block.draggable = isMgr;
+                    block.draggable = false;
                     block.innerHTML = `<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs</span>`;
-                    block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast('Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
+                    block.addEventListener('click', e => {
+                        e.stopPropagation();
+                        if (suppressNextShiftClick) return;
+                        if (!isMgr) return showToast('Only managers can edit shifts');
+                        if (e.altKey || e.ctrlKey || e.metaKey) {
+                            const key = shiftSelectionKey(emp.id, d, idx);
+                            if (selectedShiftKeys.has(key)) {
+                                selectedShiftKeys.delete(key);
+                                block.classList.remove('selected');
+                            } else {
+                                selectedShiftKeys.add(key);
+                                block.classList.add('selected');
+                            }
+                            return;
+                        }
+                        clearShiftSelection();
+                        openShiftEditor(emp.id, d, idx, groupKey);
+                    });
                     if (isMgr) attachDragHandlers(block);
                     stack.appendChild(block);
                 });
@@ -2626,27 +3036,45 @@ td0.innerHTML = `<div class="employee-cell">
                 block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast('Only managers can add shifts'); openShiftEditor(emp.id, d, null, groupKey); });
                 stack.appendChild(block);
             }
-            if (isMgr) attachDropTarget(td);
             td.appendChild(stack);
             tr.appendChild(td);
         }
         tbody.appendChild(tr);
     });
 }
-let dragPayload = null;
 function attachDragHandlers(block) {
-    block.addEventListener('dragstart', e => {
-        dragPayload = { empId: block.dataset.empId, dayIdx: +block.dataset.dayIdx, shiftIdx: +block.dataset.shiftIdx, duplicate: e.altKey || e.ctrlKey, fromKey: weekKey(weekStartDate) };
-        block.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'copyMove';
-        try { e.dataTransfer.setData('text/plain', 'shift'); } catch(_) {}
-    });
-    block.addEventListener('dragend', () => {
-        block.classList.remove('dragging');
-        document.querySelectorAll('.shift-block.drop-target').forEach(el => el.classList.remove('drop-target'));
-        document.querySelectorAll('td.shift-cell.drop-hover').forEach(el => el.classList.remove('drop-hover'));
-        document.querySelectorAll('td.shift-cell.unavail-conflict-hover').forEach(el => el.classList.remove('unavail-conflict-hover'));
-        dragPayload = null;
+    block.classList.add('paintable');
+    block.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || !isManagerOrAssistant()) return;
+        const empId = block.dataset.empId, dayIdx = +block.dataset.dayIdx, shiftIdx = +block.dataset.shiftIdx;
+        const sourceKey = shiftSelectionKey(empId, dayIdx, shiftIdx);
+        const templateKeys = selectedShiftKeys.has(sourceKey) ? Array.from(selectedShiftKeys) : [sourceKey];
+        const templates = templateKeys.map(key => {
+            const [selectedEmpId, selectedDay, selectedIdx] = JSON.parse(key);
+            const emp = employees.find(item => item.id === selectedEmpId);
+            const shift = emp && getEffectiveShifts(emp, selectedDay)[selectedIdx];
+            return shift ? { ...shift } : null;
+        }).filter(Boolean);
+        const sourceEmp = employees.find(item => item.id === empId);
+        const source = sourceEmp && getEffectiveShifts(sourceEmp, dayIdx)[shiftIdx];
+        if (!source) return;
+        paintGesture = {
+            pointerId: e.pointerId,
+            sourceBlock: block,
+            sourceEmpId: empId,
+            sourceDayIdx: dayIdx,
+            templates: templates.length ? templates : [{ ...source }],
+            startX: e.clientX,
+            startY: e.clientY,
+            lastX: e.clientX,
+            lastY: e.clientY,
+            active: false,
+            recorded: false,
+            visited: new Set([`${empId}:${dayIdx}`]),
+            paintIndex: 0,
+            changed: 0,
+            conflicts: []
+        };
     });
     block.addEventListener('dblclick', e => {
         if (!isManagerOrAssistant()) return;
@@ -2663,43 +3091,73 @@ function attachDragHandlers(block) {
         document.addEventListener('click', handler, true);
     });
 }
-function attachDropTarget(td) {
-    td.addEventListener('dragover', e => {
-        if (!dragPayload) return;
-        e.preventDefault();
-        e.dataTransfer.dropEffect = dragPayload.duplicate ? 'copy' : 'move';
-        td.classList.add('drop-hover');
-
-        const dstEmpId = td.dataset.empId;
-        const dstDay   = +td.dataset.dayIdx;
-        const srcEmpId = dragPayload.empId;
-        const srcDay   = dragPayload.dayIdx;
-        const srcIdx   = dragPayload.shiftIdx;
-        const pw = pendingWeeks.get(weekKey(weekStartDate));
-        const srcArr = (pw ? pw.shifts[srcEmpId]?.[srcDay] : employees.find(x => x.id === srcEmpId)?.shifts[srcDay]) || [];
-        const moved = srcArr[srcIdx];
-        if (moved) {
-            const targetDate = addDays(weekStartDate, dstDay);
-            const conflict = getUnavailabilityConflict(dstEmpId, targetDate, moved.start, moved.end);
-            td.classList.toggle('unavail-conflict-hover', !!conflict);
-        }
-    });
-    td.addEventListener('dragleave', () => {
-        td.classList.remove('drop-hover');
-        td.classList.remove('unavail-conflict-hover');
-    });
-    td.addEventListener('drop', e => {
-        e.preventDefault();
-        td.classList.remove('drop-hover');
-        td.classList.remove('unavail-conflict-hover');
-        if (!dragPayload) return;
-        const dstEmp = td.dataset.empId, dstDay = +td.dataset.dayIdx;
-        const { empId, dayIdx, shiftIdx, duplicate } = dragPayload;
-        if (duplicate) duplicateShift(empId, dayIdx, shiftIdx, dstEmp, dstDay);
-        else moveShift(empId, dayIdx, shiftIdx, dstEmp, dstDay);
-        dragPayload = null;
-    });
+function paintIntoCell(td, gesture) {
+    const dstEmpId = td.dataset.empId, dstDayIdx = +td.dataset.dayIdx;
+    const cellKey = `${dstEmpId}:${dstDayIdx}`;
+    if (gesture.visited.has(cellKey)) return;
+    gesture.visited.add(cellKey);
+    if (!gesture.recorded) {
+        recordScheduleUndo(weekKey(weekStartDate));
+        gesture.recorded = true;
+    }
+    const template = gesture.templates[gesture.paintIndex % gesture.templates.length];
+    gesture.paintIndex++;
+    const pw = ensurePendingWeek();
+    pw.shifts[dstEmpId][dstDayIdx] = [...(pw.shifts[dstEmpId][dstDayIdx] || []), { ...template, id: null }];
+    const conflict = getUnavailabilityConflict(dstEmpId, addDays(weekStartDate, dstDayIdx), template.start, template.end);
+    if (conflict) gesture.conflicts.push(conflict);
+    gesture.changed++;
 }
+function handlePaintPointerMove(e) {
+    const gesture = paintGesture;
+    if (!gesture || gesture.pointerId !== e.pointerId) return;
+    if (!gesture.active) {
+        if (Math.hypot(e.clientX - gesture.startX, e.clientY - gesture.startY) < 6) return;
+        gesture.active = true;
+        gesture.sourceBlock.classList.add('painting-source');
+    }
+    e.preventDefault();
+    document.querySelectorAll('td.shift-cell.drop-hover').forEach(cell => cell.classList.remove('drop-hover'));
+    const distance = Math.hypot(e.clientX - gesture.lastX, e.clientY - gesture.lastY);
+    const steps = Math.max(1, Math.ceil(distance / 8));
+    let target = null;
+    for (let step = 1; step <= steps; step++) {
+        const progress = step / steps;
+        const x = gesture.lastX + (e.clientX - gesture.lastX) * progress;
+        const y = gesture.lastY + (e.clientY - gesture.lastY) * progress;
+        const cell = document.elementFromPoint(x, y)?.closest('td.shift-cell');
+        if (!cell || !isManagerOrAssistant()) continue;
+        target = cell;
+        paintIntoCell(cell, gesture);
+    }
+    gesture.lastX = e.clientX;
+    gesture.lastY = e.clientY;
+    if (target) target.classList.add('drop-hover');
+}
+function finishPaintGesture(e) {
+    const gesture = paintGesture;
+    if (!gesture || gesture.pointerId !== e.pointerId) return;
+    gesture.sourceBlock.classList.remove('painting-source');
+    document.querySelectorAll('td.shift-cell.drop-hover').forEach(cell => cell.classList.remove('drop-hover'));
+    paintGesture = null;
+    if (!gesture.active || !gesture.changed) return;
+    suppressNextShiftClick = true;
+    setTimeout(() => { suppressNextShiftClick = false; }, 0);
+    clearShiftSelection();
+    renderSchedule();
+    const conflicts = Array.from(new Set(gesture.conflicts));
+    if (conflicts.length) showToast(`${gesture.changed} shift${gesture.changed === 1 ? '' : 's'} painted (pending) — note: ${conflicts.join('; ')}`, 'warning');
+    else showToast(`${gesture.changed} shift${gesture.changed === 1 ? '' : 's'} painted (pending) — approve to publish`);
+}
+document.addEventListener('pointermove', handlePaintPointerMove);
+document.addEventListener('pointerup', finishPaintGesture);
+document.addEventListener('pointercancel', finishPaintGesture);
+document.addEventListener('click', e => {
+    if (!suppressNextShiftClick) return;
+    suppressNextShiftClick = false;
+    e.preventDefault();
+    e.stopPropagation();
+}, true);
 function ensurePendingWeek() {
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) {
@@ -2711,6 +3169,12 @@ function ensurePendingWeek() {
 }
 function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
     if (!isManagerOrAssistant()) return;
+    const key = weekKey(weekStartDate);
+    const existing = pendingWeeks.get(key);
+    const sourceEmp = employees.find(x => x.id === srcEmpId);
+    const source = (existing ? existing.shifts[srcEmpId]?.[srcDay] : sourceEmp?.shifts[srcDay])?.[srcIdx];
+    if (!source) return;
+    recordScheduleUndo(key);
     const pw = ensurePendingWeek();
     const src = (pw.shifts[srcEmpId]?.[srcDay] || [])[srcIdx];
     if (!src) return;
@@ -2720,20 +3184,6 @@ function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
     renderSchedule();
     if (conflict) showToast('Shift duplicated (pending) — note: ' + conflict, 'warning');
     else showToast('Shift duplicated (pending) — approve to publish');
-}
-function moveShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
-    if (!isManagerOrAssistant()) return;
-    if (srcEmpId === dstEmpId && srcDay === dstDay) return;
-    const pw = ensurePendingWeek();
-    const arr = pw.shifts[srcEmpId][srcDay] || [];
-    const [moved] = arr.splice(srcIdx, 1);
-    if (!moved) return;
-    pw.shifts[dstEmpId][dstDay] = [...(pw.shifts[dstEmpId][dstDay] || []), moved];
-    const targetDate = addDays(weekStartDate, dstDay);
-    const conflict = getUnavailabilityConflict(dstEmpId, targetDate, moved.start, moved.end);
-    renderSchedule();
-    if (conflict) showToast('Shift moved (pending) — note: ' + conflict, 'warning');
-    else showToast('Shift moved (pending) — approve to publish');
 }
 function renderTotalsRow(group, rowId, groupKey) {
     const row = $(rowId); if (!row) return;
@@ -2855,6 +3305,7 @@ function closeShiftEditor() {
     $('shiftListEditor').style.display = 'none';
 }
 function stageShiftChange(empId, dayIdx, shiftIdx, newShift) {
+    recordScheduleUndo(weekKey(weekStartDate));
     const pw = ensurePendingWeek();
     const arr = pw.shifts[empId][dayIdx] || (pw.shifts[empId][dayIdx] = []);
     if (shiftIdx === null || shiftIdx === undefined) arr.push(newShift);
@@ -2890,7 +3341,25 @@ $('addAnotherShiftBtn').addEventListener('click', () => {
 /* ---------------- STAFFING + LUNCH SETTINGS ---------------- */
 let staffingMinimums = { foh: 7, boh: 2 };
 let lunchSettings = { enabled: true, minutesBefore: 10 };
+let timeoffNoticeSettings = { minNoticeDays: 14 };
 let coveragePublishCallback = null;
+async function loadTimeoffNoticeSettings() {
+    timeoffNoticeSettings = { minNoticeDays: 14 };
+    if (!currentUser?.companyId) return;
+    const { data, error } = await sb
+        .from('timeoff_settings')
+        .select('min_notice_days')
+        .eq('company_id', currentUser.companyId)
+        .maybeSingle();
+    if (error) {
+        console.error('Could not load time-off notice settings:', error);
+        showToast('Could not load time-off notice settings. Using the 14-day default.', 'warning');
+        return;
+    }
+    if (Number.isInteger(data?.min_notice_days) && data.min_notice_days >= 0) {
+        timeoffNoticeSettings.minNoticeDays = data.min_notice_days;
+    }
+}
 async function loadStaffingMinimums() {
     if (!currentUser?.companyId) {
         staffingMinimums = { foh: 7, boh: 2 };
@@ -2959,6 +3428,37 @@ function openStaffingSettings() {
     $('minBohInput').value = staffingMinimums.boh;
     $('popupOverlay').classList.add('active');
     $('staffingSettingsPopup').classList.add('active');
+}
+function openTimeoffNoticeSettings() {
+    if (!isManager()) return showToast('Only managers can change time-off notice settings', 'denied');
+    $('minNoticeDaysInput').value = timeoffNoticeSettings.minNoticeDays;
+    $('popupOverlay').classList.add('active');
+    $('timeoffNoticeSettingsPopup').classList.add('active');
+}
+function closeTimeoffNoticeSettings() {
+    $('popupOverlay').classList.remove('active');
+    $('timeoffNoticeSettingsPopup').classList.remove('active');
+}
+async function saveTimeoffNoticeSettings() {
+    if (!isManager()) return showToast('Only managers can change time-off notice settings', 'denied');
+    const minNoticeDays = $('minNoticeDaysInput').valueAsNumber;
+    if (!Number.isInteger(minNoticeDays) || minNoticeDays < 0) {
+        return showToast('Minimum notice must be a whole number of 0 or more days', 'warning');
+    }
+    const { error } = await sb.from('timeoff_settings').upsert({
+        company_id: currentUser.companyId,
+        min_notice_days: minNoticeDays,
+        updated_by: currentUser.id,
+        updated_at: new Date().toISOString()
+    }, { onConflict: 'company_id' });
+    if (error) return showToast('Could not save time-off notice settings: ' + error.message, 'denied');
+    timeoffNoticeSettings = { minNoticeDays };
+    closeTimeoffNoticeSettings();
+    checkTimeoffWarning();
+    renderTimeoffRequestsPanel();
+    showToast(minNoticeDays === 0
+        ? 'No minimum notice; time-off requests still go to the manager for review'
+        : `Time-off requests need at least ${minNoticeDays} ${minNoticeDays === 1 ? 'day' : 'days'} of notice`, 'success');
 }
 function closeStaffingSettings() {
     $('popupOverlay').classList.remove('active');
@@ -3173,6 +3673,8 @@ async function doPublishWeek() {
     }
 
     pendingWeeks.delete(key);
+    scheduleUndoStacks.delete(key);
+    clearShiftSelection();
     await loadWeekShifts();
     renderSchedule();
 
@@ -3197,7 +3699,12 @@ async function doPublishWeek() {
 }
 function discardAllChanges() {
     if (!isManagerOrAssistant()) return;
-    pendingWeeks.delete(weekKey(weekStartDate)); renderSchedule(); showToast('Pending changes discarded');
+    const key = weekKey(weekStartDate);
+    pendingWeeks.delete(key);
+    scheduleUndoStacks.delete(key);
+    clearShiftSelection();
+    renderSchedule();
+    showToast('Pending changes discarded');
 }
 async function copyToNextWeek() {
     if (!isManagerOrAssistant()) return showToast('Only managers can copy schedules');
@@ -3206,12 +3713,14 @@ async function copyToNextWeek() {
         shifts[emp.id] = [];
         for (let d = 0; d < 7; d++) shifts[emp.id].push(getEffectiveShifts(emp, d).map(s => ({ ...s })));
     });
+    recordScheduleUndo(weekKey(next));
     weekStartDate = next;
     await loadWeekShifts();
     pendingWeeks.set(weekKey(next), { shifts });
+    clearShiftSelection();
     renderSchedule(); showToast('Schedule copied to next week as pending. Approve to publish.');
 }
-async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
+async function goWeek(n) { clearShiftSelection(); weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
 /* ---------------- TIME OFF ---------------- */
 function openTimeoffPopup() {
@@ -3223,7 +3732,14 @@ function openTimeoffPopup() {
 function closeTimeoffPopup() { $('popupOverlay').classList.remove('active'); $('timeoffPopup').classList.remove('active'); }
 function checkTimeoffWarning() {
     const v = $('timeoffStartInput').value;
-    $('timeoffWarning').classList.toggle('hidden', !(v && Math.round((parseYmd(v) - today) / 864e5) < 14));
+    const minNoticeDays = timeoffNoticeSettings.minNoticeDays;
+    const daysNotice = v ? Math.round((parseYmd(v) - today) / 864e5) : null;
+    const showWarning = minNoticeDays > 0 && daysNotice !== null && daysNotice < minNoticeDays;
+    $('timeoffWarning').classList.toggle('hidden', !showWarning);
+    if (showWarning) {
+        const unit = minNoticeDays === 1 ? 'day' : 'days';
+        $('timeoffWarningText').innerText = `Less than ${minNoticeDays} ${unit} away — this request will be automatically denied. You must find your own coverage.`;
+    }
 }
 let timeoffSubmitting = false;
 async function submitTimeoff() {
@@ -3237,8 +3753,10 @@ async function submitTimeoff() {
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending…'; }
     try {
         const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
-        if (daysNotice < 14) {
-            const reason = 'Requested with less than 2 weeks notice — auto-denied. You must find your own coverage.';
+        const minNoticeDays = timeoffNoticeSettings.minNoticeDays;
+        if (minNoticeDays > 0 && daysNotice < minNoticeDays) {
+            const unit = minNoticeDays === 1 ? 'day' : 'days';
+            const reason = `Requested with less than ${minNoticeDays} ${unit} of notice — auto-denied. You must find your own coverage.`;
             const { error } = await sb.from('timeoff').insert({
                 user_id: currentUser.id, company_id: currentUser.companyId,
                 start_date: a, end_date: b,
@@ -3247,7 +3765,7 @@ async function submitTimeoff() {
             });
             closeTimeoffPopup();
             if (error) return showToast('Could not save denial: ' + error.message, 'denied');
-            showToast("Denied — less than 2 weeks' notice. You must find your own coverage.", 'denied');
+            showToast(`Denied — less than ${minNoticeDays} ${unit} of notice. You must find your own coverage.`, 'denied');
             await loadTimeoff(); rebuildTimeoffMaps(); renderCalendar();
             return;
         }
@@ -3272,6 +3790,7 @@ async function submitTimeoff() {
         showToast(`Time-off request sent (${formatDateShort(parseYmd(a))} – ${formatDateShort(parseYmd(b))})`);
         await loadTimeoff(); rebuildTimeoffMaps(); renderCalendar();
         api({ action: 'timeoff_submitted', id: data.id });
+        await sendWebPushNotification({ action: 'timeoff_submitted', timeoffId: data.id });
     } finally {
         timeoffSubmitting = false;
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit'; }
@@ -3283,8 +3802,10 @@ function renderTimeoffRequestsPanel() {
     $('timeoffCountBadge').innerText = `${pending.length} pending`;
     if (!pending.length) { $('timeoffRequestsList').innerHTML = '<div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div>'; return; }
     $('timeoffRequestsList').innerHTML = [...pending].sort((a, b) => a.start - b.start).map(req => {
-        const urgent = Math.round((req.start - today) / 864e5) < 14;
-        return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${urgent ? '<span class="urgent-tag">Less than 2 weeks away</span>' : ''}</div><div class="request-actions"><button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button></div></div>`;
+        const minNoticeDays = timeoffNoticeSettings.minNoticeDays;
+        const urgent = minNoticeDays > 0 && Math.round((req.start - today) / 864e5) < minNoticeDays;
+        const urgentLabel = minNoticeDays === 1 ? 'Less than 1 day away' : `Less than ${minNoticeDays} days away`;
+        return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${urgent ? `<span class="urgent-tag">${urgentLabel}</span>` : ''}</div><div class="request-actions"><button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button></div></div>`;
     }).join('');
 }
 
@@ -3342,6 +3863,12 @@ async function confirmDenyTimeoff() {
         userId: req.empId,
         message: `Your time-off request for ${range} was DENIED. Reason: ${reason}`
     });
+    await sendWebPushNotification({
+        action: 'send',
+        userId: req.empId,
+        title: 'Your time-off request was denied',
+        message: `Your time-off request for ${range} has been DENIED. Reason: ${reason}`
+    });
 }
 
 window.decideTimeoff = async function (id, status) {
@@ -3368,6 +3895,12 @@ window.decideTimeoff = async function (id, status) {
     api({
         action: 'sms',
         userId: req.empId,
+        message: `Your time-off request for ${range} has been APPROVED.`
+    });
+    await sendWebPushNotification({
+        action: 'send',
+        userId: req.empId,
+        title: 'Your time-off request was approved',
         message: `Your time-off request for ${range} has been APPROVED.`
     });
 };
@@ -3698,13 +4231,111 @@ async function sendBroadcast() {
     closeBroadcastPopup();
     await broadcastNotify({ email, sms, subject, message });
 }
+function pushKeyToBytes(base64Url) {
+    const padding = '='.repeat((4 - base64Url.length % 4) % 4);
+    const base64 = (base64Url + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    return Uint8Array.from(raw, char => char.charCodeAt(0));
+}
+async function ensureWebPushSubscription() {
+    if (!window.isSecureContext || !('serviceWorker' in navigator) ||
+        !('PushManager' in window) || !('Notification' in window)) {
+        throw new Error('Web push is not supported here. Use a supported browser over HTTPS.');
+    }
+
+    let permission = Notification.permission;
+    if (permission === 'default') permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+        throw new Error('Notification permission was not granted. Check your browser settings.');
+    }
+
+    const registration = await navigator.serviceWorker.register('./service-worker.js');
+    const { data: keyData, error: keyError } = await sb.functions.invoke('web-push', {
+        body: { action: 'get-public-key' }
+    });
+    if (keyError) throw new Error(keyError.message);
+    if (!keyData?.publicKey) throw new Error('The Web Push public key is not configured.');
+
+    let subscription = await registration.pushManager.getSubscription();
+    const wasSubscribed = !!subscription;
+    if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: pushKeyToBytes(keyData.publicKey)
+        });
+    }
+    const { error: saveError } = await sb.functions.invoke('web-push', {
+        body: { action: 'subscribe', subscription: subscription.toJSON() }
+    });
+    if (saveError) {
+        if (!wasSubscribed) await subscription.unsubscribe();
+        throw new Error(saveError.message);
+    }
+}
+async function removeWebPushSubscription() {
+    if (!('serviceWorker' in navigator)) return;
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) return;
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return;
+
+    const { error } = await sb.functions.invoke('web-push', {
+        body: { action: 'unsubscribe', endpoint: subscription.endpoint }
+    });
+    if (error) {
+        console.error('Could not remove Web Push subscription from server:', error);
+        showToast('Push was turned off, but this device subscription could not be removed from the server.', 'warning');
+    }
+    const removed = await subscription.unsubscribe();
+    if (!removed) showToast('This browser did not confirm the push subscription removal.', 'warning');
+}
+async function updatePushStatus() {
+    const status = $('pushStatusText');
+    status.className = 'notif-push-status';
+    if (!window.isSecureContext || !('serviceWorker' in navigator) ||
+        !('PushManager' in window) || !('Notification' in window)) {
+        status.innerText = 'Push notifications are not supported here. Use a supported browser over HTTPS.';
+        status.classList.add('unsupported');
+        return;
+    }
+
+    const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isStandalone = navigator.standalone === true ||
+        window.matchMedia('(display-mode: standalone)').matches;
+    if (isAppleMobile && !isStandalone) {
+        status.innerText = 'On iPhone or iPad, add this page to your Home Screen before enabling push.';
+        status.classList.add('unsupported');
+        return;
+    }
+    if (Notification.permission === 'denied') {
+        status.innerText = 'Notifications are blocked. Allow them in your browser settings to enable push.';
+        status.classList.add('denied');
+        return;
+    }
+
+    try {
+        const registration = await navigator.serviceWorker.getRegistration();
+        const subscription = registration ? await registration.pushManager.getSubscription() : null;
+        status.innerText = subscription
+            ? 'This device is registered for web push. Save your preference to control delivery.'
+            : 'Enable web push to register this device for notifications.';
+        if (subscription) status.classList.add('granted');
+    } catch (error) {
+        console.error('Could not inspect Web Push status:', error);
+        status.innerText = 'Could not check this browser’s push status.';
+        status.classList.add('denied');
+    }
+}
 function openNotifSettings() {
     if (!currentUser) return;
-    const prefs = currentUser.notifPrefs || { email: true, sms: false };
+    const prefs = currentUser.notifPrefs || { email: true, sms: false, push: false };
     $('prefEmailChk').checked = prefs.email;
     $('prefSmsChk').checked = prefs.sms;
+    $('prefPushChk').checked = !!prefs.push;
     $('popupOverlay').classList.add('active');
     $('notifSettingsPopup').classList.add('active');
+    updatePushStatus();
 }
 function closeNotifSettings() {
     $('popupOverlay').classList.remove('active');
@@ -3713,20 +4344,100 @@ function closeNotifSettings() {
 async function saveNotifSettings() {
     const email = $('prefEmailChk').checked;
     const sms = $('prefSmsChk').checked;
-    if (!email && !sms) return showToast('You must pick at least one channel (Email or Text)', 'denied');
-    const prefs = { email, sms };
+    const push = $('prefPushChk').checked;
+    if (!email && !sms && !push) return showToast('You must pick at least one notification channel', 'denied');
+    if (push && !currentUser.notifPrefs?.push && window.isSecureContext && 'serviceWorker' in navigator &&
+        'PushManager' in window && 'Notification' in window && Notification.permission !== 'denied') {
+        try {
+            await ensureWebPushSubscription();
+        } catch (pushError) {
+            return showToast('Could not enable web push: ' + pushError.message, 'warning');
+        }
+    }
+    const prefs = { email, sms, push };
     const { error } = await sb.from('profiles').update({ notification_prefs: prefs }).eq('id', currentUser.id);
     if (error) return showToast('Could not save preferences: ' + error.message, 'denied');
     currentUser.notifPrefs = prefs;
+    if (!push) {
+        try {
+            await removeWebPushSubscription();
+        } catch (removeError) {
+            console.error('Could not remove Web Push subscription:', removeError);
+            showToast('Push was turned off, but this device subscription could not be removed.', 'warning');
+        }
+    }
     closeNotifSettings();
     showToast('Notification preferences saved');
 }
 
+function closeCalendarSubscriptionPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('calendarSubscriptionPopup').classList.remove('active');
+}
+async function requestCalendarFeedLink(action) {
+    const status = $('calendarFeedStatus');
+    const urlInput = $('calendarFeedUrl');
+    const actions = $('calendarFeedActions');
+    status.textContent = 'Preparing your private calendar link…';
+    urlInput.value = '';
+    actions.style.display = 'none';
+    try {
+        const { data, error } = await sb.functions.invoke('calendar-feed', { body: { action } });
+        if (error) {
+            status.textContent = 'Could not create the calendar link: ' + error.message;
+            return;
+        }
+        if (!data || !data.feedUrl || !data.webcalUrl) {
+            status.textContent = 'The calendar service returned an invalid link.';
+            return;
+        }
+        urlInput.value = data.feedUrl;
+        $('openAppleCalendarBtn').href = data.webcalUrl;
+        actions.style.display = 'flex';
+        status.textContent = 'Add this URL as a calendar subscription. It may take your calendar app a while to refresh.';
+    } catch (error) {
+        status.textContent = 'Could not reach the calendar service: ' + error.message;
+    }
+}
+async function openCalendarSubscriptionPopup() {
+    if (!currentUser) return;
+    $('popupOverlay').classList.add('active');
+    $('calendarSubscriptionPopup').classList.add('active');
+    await requestCalendarFeedLink('get-link');
+}
+async function copyCalendarFeedLink() {
+    const input = $('calendarFeedUrl');
+    if (!input.value) return showToast('Calendar link is not ready yet', 'warning');
+    let copied = false;
+    if (navigator.clipboard && window.isSecureContext) {
+        try {
+            await navigator.clipboard.writeText(input.value);
+            copied = true;
+        } catch (error) {
+            console.warn('Clipboard API copy failed:', error);
+        }
+    }
+    if (!copied) {
+        input.focus();
+        input.select();
+        copied = document.execCommand('copy');
+    }
+    if (!copied) return showToast('Could not copy the link. Select it and copy manually.', 'denied');
+    showToast('Calendar subscription link copied', 'success');
+}
+async function rotateCalendarFeedLink() {
+    if (!confirm('Regenerate this private link? The current subscription URL will stop working.')) return;
+    await requestCalendarFeedLink('rotate');
+}
+
 /* ---------------- INIT ---------------- */
 async function initApp() {
+    subscribeToAnnouncementChanges();
     await loadEmployees();
     await Promise.all([
-        loadWeekShifts(), loadEvents(), loadTimeoff(),
+        loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(),
+        loadTimeoffNoticeSettings(),
+        isManagerOrAssistant() ? loadWeeklyReportSettings() : Promise.resolve(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
     await loadMyUnavailability();
@@ -3750,6 +4461,9 @@ $('coveragePublishBtn').addEventListener('click', () => {
 $('staffingSettingsBtn').addEventListener('click', openStaffingSettings);
 $('cancelStaffingSettingsBtn').addEventListener('click', closeStaffingSettings);
 $('saveStaffingSettingsBtn').addEventListener('click', saveStaffingSettings);
+$('timeoffNoticeSettingsBtn').addEventListener('click', openTimeoffNoticeSettings);
+$('cancelTimeoffNoticeSettingsBtn').addEventListener('click', closeTimeoffNoticeSettings);
+$('saveTimeoffNoticeSettingsBtn').addEventListener('click', saveTimeoffNoticeSettings);
 $('lunchSettingsBtn').addEventListener('click', openLunchSettings);
 $('cancelLunchSettingsBtn').addEventListener('click', closeLunchSettings);
 $('saveLunchSettingsBtn').addEventListener('click', saveLunchSettings);
@@ -3764,8 +4478,39 @@ $('manualSmsBtn').addEventListener('click', () => openBroadcastPopup({ title: 'T
 $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
 $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
 $('notifSettingsBtn').addEventListener('click', openNotifSettings);
+$('manageAnnouncementsBtn').addEventListener('click', openAnnouncementsPopup);
+$('saveWeeklyReportTimezoneBtn').addEventListener('click', saveWeeklyReportTimezone);
+$('closeAnnouncementsBtn').addEventListener('click', closeAnnouncementsPopup);
+$('createAnnouncementBtn').addEventListener('click', () => openAnnouncementForm());
+$('cancelAnnouncementFormBtn').addEventListener('click', resetAnnouncementForm);
+$('announcementForm').addEventListener('submit', saveAnnouncement);
+$('announcementManagementList').addEventListener('click', event => {
+    const editButton = event.target.closest('[data-edit-announcement]');
+    if (editButton) {
+        const announcement = announcements.find(item => String(item.id) === editButton.dataset.editAnnouncement);
+        if (announcement) openAnnouncementForm(announcement);
+        return;
+    }
+    const deleteButton = event.target.closest('[data-delete-announcement]');
+    if (deleteButton) deleteAnnouncement(deleteButton.dataset.deleteAnnouncement);
+});
 $('cancelNotifSettingsBtn').addEventListener('click', closeNotifSettings);
 $('saveNotifSettingsBtn').addEventListener('click', saveNotifSettings);
+$('prefPushChk').addEventListener('change', async () => {
+    if (!$('prefPushChk').checked) return;
+    try {
+        await ensureWebPushSubscription();
+        updatePushStatus();
+    } catch (error) {
+        $('prefPushChk').checked = false;
+        showToast('Could not enable web push: ' + error.message, 'warning');
+        updatePushStatus();
+    }
+});
+$('calendarSubscribeBtn').addEventListener('click', openCalendarSubscriptionPopup);
+$('closeCalendarSubscriptionBtn').addEventListener('click', closeCalendarSubscriptionPopup);
+$('copyCalendarFeedBtn').addEventListener('click', copyCalendarFeedLink);
+$('rotateCalendarFeedBtn').addEventListener('click', rotateCalendarFeedLink);
 $('closeEmployeeNotesBtn').addEventListener('click', closeEmployeeNotesPopup);
 $('saveEmployeeNoteBtn').addEventListener('click', saveEmployeeNote);
 $('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
@@ -3829,6 +4574,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeBroadcastPopup();
     closeNotifSettings();
     closeTimeoffListPopup();
+    closeAnnouncementsPopup();
     closeDeleteUserPopup();
     closeDeletedUsersPopup();
     closeCoveragePopup();
@@ -3841,6 +4587,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeTimeoffDotPopup();
     closeDenyTimeoffPopup();
     closeEmployeeNotesPopup();
+    closeCalendarSubscriptionPopup();
     $('dailyServerPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 });
