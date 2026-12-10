@@ -1,0 +1,17 @@
+{
+  "name": "Arveit Schedules",
+  "short_name": "Arveit",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#093116",
+  "theme_color": "#1e4a3b",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
