@@ -1111,13 +1111,19 @@ td.shift-cell.unavail-conflict-hover {
         </div>
 
         <div class="panel-card">
-            <div class="panel-header"><h3><i class="fas fa-clock"></i> Weekly report</h3></div>
-            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Sent every Monday at 8:00 AM in the selected company timezone.</p>
+            <div class="panel-header"><h3><i class="fas fa-clock"></i> Manager report</h3></div>
+            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Reports are sent at 8:00 AM and cover the previous full period. Monthly reports are sent on the first Monday.</p>
+            <label for="weeklyReportFrequencySelect" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Report frequency</label>
+            <select id="weeklyReportFrequencySelect" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;background:white;color:#1e2b2f;margin-bottom:10px;">
+                <option value="weekly">Weekly (every Monday)</option>
+                <option value="biweekly">Biweekly (every other Monday)</option>
+                <option value="monthly">Monthly (first Monday)</option>
+            </select>
             <label for="weeklyReportTimezoneSelect" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Company timezone</label>
             <select id="weeklyReportTimezoneSelect" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;background:white;color:#1e2b2f;margin-bottom:10px;">
                 <option value="America/Denver">America/Denver (Mountain Time)</option>
             </select>
-            <button class="btn-small btn-outline" id="saveWeeklyReportTimezoneBtn" type="button">Save timezone</button>
+            <button class="btn-small btn-outline" id="saveWeeklyReportSettingsBtn" type="button">Save report settings</button>
         </div>
 
       <div class="panel-card" style="grid-column:1 / -1;">
@@ -2341,16 +2347,21 @@ function populateWeeklyReportTimezones(selectedTimezone = 'America/Denver') {
 async function loadWeeklyReportSettings() {
     if (!isManagerOrAssistant() || !currentUser?.companyId) return;
     const { data, error } = await sb.from('weekly_report_settings')
-        .select('timezone')
+        .select('timezone, frequency')
         .eq('company_id', currentUser.companyId)
         .maybeSingle();
     if (error) return showToast('Could not load weekly report settings: ' + error.message, 'denied');
     populateWeeklyReportTimezones(data?.timezone || 'America/Denver');
+    $('weeklyReportFrequencySelect').value = data?.frequency || 'weekly';
 }
-async function saveWeeklyReportTimezone() {
+async function saveWeeklyReportSettings() {
     if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can change report settings', 'denied');
     if (!currentUser?.companyId) return showToast('Your account is not linked to a company', 'denied');
     const timezone = $('weeklyReportTimezoneSelect').value;
+    const frequency = $('weeklyReportFrequencySelect').value;
+    if (!['weekly', 'biweekly', 'monthly'].includes(frequency)) {
+        return showToast('Choose a valid report frequency', 'warning');
+    }
     try {
         new Intl.DateTimeFormat('en-US', { timeZone: timezone });
     } catch (error) {
@@ -2359,10 +2370,11 @@ async function saveWeeklyReportTimezone() {
     const { error } = await sb.from('weekly_report_settings').upsert({
         company_id: currentUser.companyId,
         timezone,
+        frequency,
         updated_at: new Date().toISOString()
     }, { onConflict: 'company_id' });
-    if (error) return showToast('Could not save report timezone: ' + error.message, 'denied');
-    showToast('Weekly report timezone saved', 'success');
+    if (error) return showToast('Could not save report settings: ' + error.message, 'denied');
+    showToast('Report schedule saved', 'success');
 }
 function renderAnnouncementManagementList() {
     $('announcementManagementList').innerHTML = announcements.length
@@ -4613,7 +4625,7 @@ $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
 $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
 $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('manageAnnouncementsBtn').addEventListener('click', openAnnouncementsPopup);
-$('saveWeeklyReportTimezoneBtn').addEventListener('click', saveWeeklyReportTimezone);
+$('saveWeeklyReportSettingsBtn').addEventListener('click', saveWeeklyReportSettings);
 $('closeAnnouncementsBtn').addEventListener('click', closeAnnouncementsPopup);
 $('createAnnouncementBtn').addEventListener('click', () => openAnnouncementForm());
 $('cancelAnnouncementFormBtn').addEventListener('click', resetAnnouncementForm);
