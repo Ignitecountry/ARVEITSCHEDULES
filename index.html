@@ -39,6 +39,16 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .notif-settings-btn { background:#f4f9f6; border:1px solid #bdd2c7; border-radius:50%; width:32px; height:32px; display:flex; align-items:center; justify-content:center; cursor:pointer; color:#1e4a3b; transition:.15s; font-size:.85rem; }
 .notif-settings-btn:hover { background:#e2ede7; }
 .notif-bar { background:#fcf9e8; border-left:4px solid #d4a74c; padding:10px 14px; border-radius:14px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; color:#5e4e2e; flex-wrap:wrap; gap:10px; }
+.offline-schedule-banner { background:#fff3cd; border:1px solid #e6cc78; border-left:4px solid #d4a74c; border-radius:12px; color:#5e4e2e; padding:9px 12px; margin-bottom:14px; font-size:.8rem; }
+#appContainer.offline-schedule-mode #calendarSubscribeBtn,
+#appContainer.offline-schedule-mode #notifSettingsBtn,
+#appContainer.offline-schedule-mode #passkeyRegisterBtn,
+#appContainer.offline-schedule-mode #notifBar,
+#appContainer.offline-schedule-mode #announcementBar,
+#appContainer.offline-schedule-mode .today-card,
+#appContainer.offline-schedule-mode #employeeTimeoffBar,
+#appContainer.offline-schedule-mode .calendar-section,
+#appContainer.offline-schedule-mode #managerPanelGrid { display:none !important; }
 .notif-bar i { margin-right:6px; color:#b3862d; }
 .notif-actions { display:flex; gap:6px; flex-wrap:wrap; }
 .announcement-bar { background:#edf6f0; border:1px solid #a8c9b9; border-left:4px solid #2a6b55; border-radius:14px; padding:12px 14px; margin-bottom:18px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
@@ -945,6 +955,8 @@ td.shift-cell.unavail-conflict-hover {
         </div>
     </div>
 
+    <div class="offline-schedule-banner hidden" id="offlineScheduleBanner" role="status"></div>
+
     <div class="notif-bar" id="notifBar">
         <div><i class="fas fa-bell"></i> <span id="notifText">Welcome! Notifications will appear here.</span></div>
         <div class="notif-actions">
@@ -1635,6 +1647,8 @@ const today = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate());
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
 let weekStartDate = mondayOf(today);
 const pendingWeeks = new Map();
+let offlineScheduleMode = false;
+let lastOfflineScheduleAt = null;
 let editingEmpId = null, editingDayIdx = null, editingShiftRowId = null, editingGroupKey = 'foh';
 
 /* ============================================================
@@ -1650,6 +1664,142 @@ let myTimeoffByDate  = {};       // "YYYY-MM-DD" -> 'pending'|'approved'|'denied
 let allTimeoffByDate = {};       // "YYYY-MM-DD" -> [ {user_id,user_name,status,reason} ]
 
 function weekKey(date) { return `${date.getFullYear()}-${date.getMonth()+1}-${date.getDate()}`; }
+const OFFLINE_CACHE_PREFIX = 'arveit-offline-schedule-v1:';
+function offlineCacheKey(userId) {
+    return OFFLINE_CACHE_PREFIX + userId;
+}
+function readOfflineCache(userId) {
+    if (!userId) return null;
+    try {
+        const raw = localStorage.getItem(offlineCacheKey(userId));
+        if (!raw) return null;
+        const cache = JSON.parse(raw);
+        if (cache.user?.id !== userId || !cache.weeks || typeof cache.weeks !== 'object') return null;
+        return cache;
+    } catch (error) {
+        console.warn('Could not read the offline schedule cache:', error);
+        return null;
+    }
+}
+function restoreOfflineUser(userId) {
+    const cache = readOfflineCache(userId);
+    if (!cache?.user) return false;
+    currentUser = {
+        ...cache.user,
+        email: '',
+        phone: '',
+        notifPrefs: { email: false, sms: false, push: false }
+    };
+    return true;
+}
+function writeOfflineCache(userId, cache) {
+    try {
+        localStorage.setItem(offlineCacheKey(userId), JSON.stringify(cache));
+        return true;
+    } catch (error) {
+        console.warn('Could not save the offline schedule cache:', error);
+        return false;
+    }
+}
+function cacheOfflineUser() {
+    if (!currentUser?.id) return;
+    const cache = readOfflineCache(currentUser.id) || { user: null, companyId: null, companyName: '', weeks: {} };
+    if (cache.user && cache.companyId !== currentUser.companyId) {
+        cache.weeks = {};
+        cache.companyName = '';
+    }
+    cache.user = {
+        id: currentUser.id,
+        name: currentUser.name,
+        role: currentUser.role,
+        companyId: currentUser.companyId,
+        types: currentUser.types || [],
+        job: currentUser.job || ''
+    };
+    cache.companyId = currentUser.companyId;
+    const companyName = $('companyNameDisplay')?.innerText;
+    if (companyName) cache.companyName = companyName;
+    writeOfflineCache(currentUser.id, cache);
+}
+function cacheOfflineSchedule() {
+    if (!currentUser?.id) return;
+    cacheOfflineUser();
+    const cache = readOfflineCache(currentUser.id);
+    if (!cache) return;
+    cache.weeks[ymd(weekStartDate)] = {
+        savedAt: new Date().toISOString(),
+        employees: employees.map(emp => ({
+            id: emp.id,
+            name: emp.name,
+            job: emp.job || '',
+            type: emp.type || null,
+            types: Array.isArray(emp.types) ? emp.types : [],
+            employmentStatus: emp.employmentStatus || 'full_time',
+            shifts: (emp.shifts || []).map(day => (day || []).map(shift => ({ ...shift })))
+        }))
+    };
+    const weekDates = Object.keys(cache.weeks).sort();
+    while (weekDates.length > 8) delete cache.weeks[weekDates.shift()];
+    writeOfflineCache(currentUser.id, cache);
+}
+function restoreOfflineSchedule(userId, requestedWeek, allowLatest = false) {
+    const cache = readOfflineCache(userId);
+    if (!cache?.user || cache.user.id !== userId) return false;
+    let selectedWeek = ymd(requestedWeek);
+    let snapshot = cache.weeks[selectedWeek];
+    if (!snapshot && allowLatest) {
+        selectedWeek = Object.keys(cache.weeks).sort().pop();
+        snapshot = selectedWeek ? cache.weeks[selectedWeek] : null;
+    }
+    if (!snapshot || !Array.isArray(snapshot.employees)) return false;
+    if (selectedWeek !== ymd(requestedWeek)) weekStartDate = parseYmd(selectedWeek);
+    employees = snapshot.employees.map(emp => ({
+        ...emp,
+        shifts: Array.from({ length: 7 }, (_, dayIdx) =>
+            (Array.isArray(emp.shifts?.[dayIdx]) ? emp.shifts[dayIdx] : []).map(shift => ({ ...shift }))
+        )
+    }));
+    lastOfflineScheduleAt = snapshot.savedAt || null;
+    return true;
+}
+function isNetworkUnavailable(error) {
+    if (navigator.onLine === false) return true;
+    const message = error instanceof Error ? error.message : String(error || '');
+    return /failed to fetch|fetch failed|network|offline|connection|connect|load failed/i.test(message);
+}
+function showOfflineSchedule(message = '') {
+    const hadPendingChanges = pendingWeeks.size > 0;
+    pendingWeeks.clear();
+    offlineScheduleMode = true;
+    $('appContainer').classList.add('offline-schedule-mode');
+    $('offlineScheduleBanner').classList.remove('hidden');
+    const savedTime = lastOfflineScheduleAt ? new Date(lastOfflineScheduleAt).toLocaleString() : 'unknown time';
+    const unsavedNote = hadPendingChanges ? ' Unsaved schedule edits were discarded.' : '';
+    $('offlineScheduleBanner').innerText = (message || `Offline — showing the last saved schedule (${savedTime}). Schedule changes are disabled.`) + unsavedNote;
+    $('loginScreen').classList.add('hidden');
+    $('appContainer').style.display = 'block';
+    $('userNameDisplay').innerText = currentUser?.name || '—';
+    $('userRoleDisplay').innerText = currentUser?.role === 'manager' ? 'Manager' : currentUser?.role === 'assistant' ? 'Assistant Manager' : 'Employee';
+    const cache = currentUser?.id ? readOfflineCache(currentUser.id) : null;
+    if (cache?.companyName) $('companyNameDisplay').innerText = cache.companyName;
+    $('passkeyRegisterBtn').style.display = 'none';
+    applyRoleUI();
+    renderSchedule();
+}
+function clearOfflineScheduleMode() {
+    offlineScheduleMode = false;
+    $('appContainer').classList.remove('offline-schedule-mode');
+    $('offlineScheduleBanner').classList.add('hidden');
+    if (currentUser) $('passkeyRegisterBtn').style.display = 'inline-flex';
+}
+function clearOfflineCache(userId) {
+    if (!userId) return;
+    try {
+        localStorage.removeItem(offlineCacheKey(userId));
+    } catch (error) {
+        console.warn('Could not clear the offline schedule cache:', error);
+    }
+}
 function formatDateShort(d) {
     const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     return `${m[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
@@ -1667,8 +1817,8 @@ function formatTime(s) {
     return `${h % 12 || 12}:${String(m).padStart(2,'0')} ${h >= 12 ? 'PM' : 'AM'}`;
 }
 function getDayDateFromWeek(i) { return addDays(weekStartDate, i); }
-function isManagerOrAssistant() { return currentUser && (currentUser.role === 'manager' || currentUser.role === 'assistant'); }
-function isManager() { return currentUser && currentUser.role === 'manager'; }
+function isManagerOrAssistant() { return !offlineScheduleMode && currentUser && (currentUser.role === 'manager' || currentUser.role === 'assistant'); }
+function isManager() { return !offlineScheduleMode && currentUser && currentUser.role === 'manager'; }
 const loginMsg = t => { $('loginMsg').innerText = t || ''; };
 
 function calcHours(start, end) {
@@ -1794,6 +1944,7 @@ function showInviteOtpForm() {
 }
 function showLoginForm() {
     forcePasswordSet = false;
+    clearOfflineScheduleMode();
     $('appContainer').style.display = 'none';
     $('loginScreen').classList.remove('hidden');
     $('loginForm').style.display = 'block';
@@ -1801,9 +1952,20 @@ function showLoginForm() {
     $('inviteOtpForm').style.display = 'none';
 }
 async function handleSignedIn(session) {
-    if (currentUser && currentUser.id === session.user.id) return;
+    if (currentUser && currentUser.id === session.user.id && !offlineScheduleMode) return;
+    clearOfflineScheduleMode();
     const { data: p, error } = await sb.from('profiles').select('*').eq('id', session.user.id).maybeSingle();
     if (error) {
+        if (isNetworkUnavailable(error) && restoreOfflineUser(session.user.id) &&
+            restoreOfflineSchedule(session.user.id, weekStartDate, true)) {
+            showOfflineSchedule();
+            return;
+        }
+        if (isNetworkUnavailable(error)) {
+            loginMsg('You are offline and no saved schedule is available on this device. Connect to the internet and open your schedule first.');
+            showLoginForm();
+            return;
+        }
         loginMsg('Could not load your profile: ' + error.message);
         await sb.auth.signOut();
         showLoginForm();
@@ -1834,6 +1996,7 @@ async function handleSignedIn(session) {
         types: Array.isArray(p.types) && p.types.length ? p.types : (p.type ? [p.type] : []),
         job: p.job || ''
     };
+    cacheOfflineUser();
     loginMsg('');
     $('loginScreen').classList.add('hidden');
     $('appContainer').style.display = 'block';
@@ -1841,8 +2004,13 @@ async function handleSignedIn(session) {
     $('userRoleDisplay').innerText = p.role === 'manager' ? 'Manager' : p.role === 'assistant' ? 'Assistant Manager' : 'Employee';
     $('passkeyRegisterBtn').style.display = 'inline-flex';
     if (p.company_id) {
-        const { data: comp } = await sb.from('companies').select('name').eq('id', p.company_id).maybeSingle();
+        const { data: comp, error: companyError } = await sb.from('companies').select('name').eq('id', p.company_id).maybeSingle();
+        if (companyError && isNetworkUnavailable(companyError) && restoreOfflineSchedule(p.id, weekStartDate, true)) {
+            showOfflineSchedule();
+            return;
+        }
         if (comp?.name) $('companyNameDisplay').innerText = comp.name + ' · Staff scheduling';
+        cacheOfflineUser();
     }
     initApp();
 }
@@ -1859,6 +2027,8 @@ async function handleAuthChange(event, session) {
     }
     if (event === 'SIGNED_OUT') {
         unsubscribeFromAnnouncementChanges();
+        clearOfflineCache(currentUser?.id);
+        clearOfflineScheduleMode();
         currentUser = null;
         announcements = [];
         showLoginForm();
@@ -1873,6 +2043,35 @@ async function handleAuthChange(event, session) {
     else showLoginForm();
     sb.auth.onAuthStateChange(handleAuthChange);
 })();
+
+async function registerAppServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    try {
+        await navigator.serviceWorker.register('./service-worker.js');
+    } catch (error) {
+        console.error('Could not register the app service worker:', error);
+    }
+}
+registerAppServiceWorker();
+window.addEventListener('offline', () => {
+    if (!currentUser) return;
+    if (restoreOfflineSchedule(currentUser.id, weekStartDate, false)) {
+        showOfflineSchedule();
+        return;
+    }
+    employees.forEach(emp => { emp.shifts = Array.from({ length: 7 }, () => []); });
+    lastOfflineScheduleAt = null;
+    showOfflineSchedule('Offline — no saved schedule is available for this week. Reconnect to load it.');
+});
+window.addEventListener('online', async () => {
+    if (currentUser) {
+        clearOfflineScheduleMode();
+        await initApp();
+        return;
+    }
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) await handleSignedIn(session);
+});
 
 $('loginBtn').addEventListener('click', async () => {
     loginMsg('');
@@ -1953,7 +2152,20 @@ async function loadEmployees() {
     let q = sb.from('profiles').select('*').eq('active', true).order('name');
     if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
     const { data, error } = await q;
-    if (error) { showToast('Could not load employees: ' + error.message, 'denied'); return; }
+    if (error) {
+        if (isNetworkUnavailable(error)) {
+            if (restoreOfflineSchedule(currentUser?.id, weekStartDate, true)) {
+                showOfflineSchedule();
+                return false;
+            }
+            employees = [];
+            lastOfflineScheduleAt = null;
+            showOfflineSchedule('Offline — no saved schedule is available on this device. Reconnect to load it.');
+            return false;
+        }
+        showToast('Could not load employees: ' + error.message, 'denied');
+        return false;
+    }
     employees = (data || []).map(p => {
         const types = Array.isArray(p.types) && p.types.length ? p.types : (p.type ? [p.type] : []);
                 return {
@@ -1966,14 +2178,39 @@ async function loadEmployees() {
             shifts: Array.from({ length: 7 }, () => [])
         };
     });
+    return true;
 }
 async function loadWeekShifts() {
+    if (offlineScheduleMode) {
+        if (restoreOfflineSchedule(currentUser?.id, weekStartDate, false)) {
+            showOfflineSchedule();
+            return true;
+        }
+        employees.forEach(emp => { emp.shifts = Array.from({ length: 7 }, () => []); });
+        lastOfflineScheduleAt = null;
+        $('offlineScheduleBanner').innerText = 'Offline — no saved schedule is available for this week. Reconnect to load it.';
+        renderSchedule();
+        return false;
+    }
     let q = sb.from('shifts').select('*')
         .gte('shift_date', ymd(weekStartDate))
         .lte('shift_date', ymd(addDays(weekStartDate, 6)));
     if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
     const { data, error } = await q;
-    if (error) return showToast(error.message, 'denied');
+    if (error) {
+        if (isNetworkUnavailable(error)) {
+            if (restoreOfflineSchedule(currentUser?.id, weekStartDate, true)) {
+                showOfflineSchedule();
+                return false;
+            }
+            employees.forEach(emp => { emp.shifts = Array.from({ length: 7 }, () => []); });
+            lastOfflineScheduleAt = null;
+            showOfflineSchedule('Offline — no saved schedule is available for this week. Reconnect to load it.');
+            return false;
+        }
+        showToast(error.message, 'denied');
+        return false;
+    }
     employees.forEach(e => e.shifts = Array.from({ length: 7 }, () => []));
     (data || []).forEach(r => {
         const e = employees.find(x => x.id === r.user_id); if (!e) return;
@@ -1987,6 +2224,8 @@ async function loadWeekShifts() {
         }
     });
     employees.forEach(e => e.shifts.forEach(day => day.sort((a,b) => a.start.localeCompare(b.start))));
+    cacheOfflineSchedule();
+    return true;
 }
 async function loadTodayShift() {
     const tomorrowYmd = ymd(addDays(today, 1));
@@ -2961,7 +3200,7 @@ td0.innerHTML = `<div class="employee-cell">
                     block.dataset.shiftIdx = idx;
                     block.draggable = isMgr;
                     block.innerHTML = `<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs</span>`;
-                    block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast('Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
+                    block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
                     if (isMgr) attachDragHandlers(block);
                     stack.appendChild(block);
                 });
@@ -2971,7 +3210,7 @@ td0.innerHTML = `<div class="employee-cell">
                 block.innerText = '—';
                 block.dataset.empId = emp.id;
                 block.dataset.dayIdx = d;
-                block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast('Only managers can add shifts'); openShiftEditor(emp.id, d, null, groupKey); });
+                block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can add shifts'); openShiftEditor(emp.id, d, null, groupKey); });
                 stack.appendChild(block);
             }
             if (isMgr) attachDropTarget(td);
@@ -3146,7 +3385,7 @@ function updateTodayCard() {
     }
 }
 function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
-    if (!isManagerOrAssistant()) return showToast('Only managers can edit shifts');
+    if (!isManagerOrAssistant()) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts');
     editingEmpId = empId; editingDayIdx = dayIdx; editingShiftRowId = shiftIdx; editingGroupKey = groupKey || 'foh';
     const emp = employees.find(e => e.id === empId);
     const shifts = getEffectiveShifts(emp, dayIdx);
@@ -4323,16 +4562,20 @@ async function rotateCalendarFeedLink() {
 
 /* ---------------- INIT ---------------- */
 async function initApp() {
+    clearOfflineScheduleMode();
     subscribeToAnnouncementChanges();
-    await loadEmployees();
+    const employeesLoaded = await loadEmployees();
+    if (!employeesLoaded || offlineScheduleMode) return;
     await Promise.all([
         loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(),
         loadTimeoffNoticeSettings(),
         isManagerOrAssistant() ? loadWeeklyReportSettings() : Promise.resolve(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
+    if (offlineScheduleMode) return;
     await loadMyUnavailability();
     await loadAllUnavailability();
+    if (offlineScheduleMode) return;
     rebuildTimeoffMaps();
     applyRoleUI();
     try { await loadStaffingMinimums(); } catch (e) { console.warn('loadStaffingMinimums failed', e); }
