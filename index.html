@@ -178,6 +178,9 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .shifts-table th:first-child { text-align:left; padding-left:12px; width:150px; }
 .shifts-table td { padding:6px 4px; border-bottom:1px solid #eef4f0; vertical-align:top; text-align:center; min-width:0; word-break:break-word; overflow-wrap:anywhere; }
 .shifts-table td:first-child { text-align:left; padding-left:12px; font-weight:500; background:#fafcfb; border-right:1px solid #eef4f0; vertical-align:middle; word-break:break-word; }
+.schedule-view-select { background:white; color:#1e4a3b; }
+.schedule-section.day-view .shifts-table { min-width:0 !important; }
+.schedule-section.day-view .shifts-table th:first-child { width:42%; }
 .employee-cell { display:flex; flex-direction:column; gap:2px; }
 .employee-cell .name { font-weight:600; color:#1e3f34; font-size:.85rem; display:flex; align-items:center; gap:4px; flex-wrap:wrap; }
 .employee-cell .role-tag { font-size:.65rem; color:#6b7f78; text-transform:uppercase; letter-spacing:.3px; }
@@ -208,6 +211,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
     max-width:100%;
 }
 .shift-block:hover { background:#d4e8de; border-color:#a8c9b9; }
+.shift-block:focus-visible { outline:2px solid #1e4a3b; outline-offset:2px; }
 .shift-block.pending { background:#fdf6e3; border-color:#e0c88a; border-style:dashed; }
 .shift-block.pending::after { content:'P'; position:absolute; top:2px; right:4px; font-size:.5rem; color:#b3862d; font-weight:700; }
 .shift-block .time { font-weight:700; color:#143b2e; font-size:.75rem; line-height:1.15; word-break:break-word; overflow-wrap:anywhere; white-space:normal; }
@@ -222,6 +226,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .shift-block.drop-target { outline:2px dashed #d4a74c; outline-offset:1px; background:#fdf6e3; }
 .shift-block.dup-mode { box-shadow:0 0 0 2px #2a6b55 inset; }
 td.shift-cell.drop-hover { background:#fdf6e3 !important; }
+td.shift-cell:focus-visible { outline:2px solid #1e4a3b; outline-offset:-2px; }
 td.shift-cell.unavail-conflict-hover {
     background:#f8dede !important;
     outline:2px dashed #e6a5a5;
@@ -493,6 +498,21 @@ td.shift-cell.unavail-conflict-hover {
 .calendar-subscription-popup .calendar-feed-status { min-height:1.2em; font-size:.75rem; }
 .coverage-popup.active, .staffing-settings-popup.active { display:block; }
 .coverage-popup h3, .staffing-settings-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
+.publish-conflict-popup, .daily-section-manager-popup { background:#fff; border-radius:20px; box-shadow:0 12px 30px rgba(0,40,20,.2); padding:20px; border:1px solid #d0e2d9; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1001; width:calc(100% - 32px); max-width:520px; display:none; max-height:90vh; overflow-y:auto; }
+.publish-conflict-popup.active, .daily-section-manager-popup.active { display:block; }
+.publish-conflict-popup h3, .daily-section-manager-popup h3 { margin-bottom:12px; color:#1e4a3b; font-size:1.05rem; }
+.publish-conflict-list { max-height:55vh; overflow:auto; background:#fff7f2; border:1px solid #e9c2b1; border-radius:12px; padding:10px 14px; margin:12px 0; font-size:.8rem; color:#783c29; line-height:1.5; }
+.publish-conflict-item { padding:6px 0; border-bottom:1px solid #f0dfd7; }
+.publish-conflict-item:last-child { border-bottom:0; }
+.coverage-day { margin-bottom:10px; }
+.coverage-candidates { color:#426454; margin:3px 0 0 18px; font-size:.76rem; }
+.daily-section-editor { background:#f4f9f6; border:1px solid #d0e2d9; border-radius:12px; padding:12px; margin:10px 0; }
+.daily-section-editor-head, .daily-field-editor { display:flex; align-items:center; gap:8px; }
+.daily-section-editor-head { margin-bottom:8px; }
+.daily-section-editor input { min-width:0; width:100%; padding:7px 9px; border:1px solid #d0dfd7; border-radius:8px; }
+.daily-field-editor { margin:6px 0; }
+.daily-field-editor .btn-small, .daily-section-editor .btn-small { flex-shrink:0; }
+.daily-section-editor .field-list { margin:8px 0; }
 .staffing-settings-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
 .staffing-settings-popup input[type="number"] { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
 .staffing-settings-popup input[type="number"]:focus { outline:2px solid #a8c9b9; border-color:transparent; }
@@ -560,6 +580,17 @@ td.shift-cell.unavail-conflict-hover {
 .timeoff-list-item .status-badge.pending { background:#fdf6e3; color:#b3862d; }
 .timeoff-list-item .status-badge.approved { background:#e4f0ea; color:#2a6b55; }
 .timeoff-list-item .status-badge.denied { background:#f8dede; color:#a1411c; }
+.my-timeoff-panel { margin:0 0 16px; }
+.my-timeoff-list { display:flex; flex-direction:column; gap:8px; }
+.my-timeoff-item { padding:10px 12px; background:#f8fbf9; border:1px solid #e0eae4; border-radius:10px; }
+.my-timeoff-item .request-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.my-timeoff-item .request-dates { font-size:.8rem; color:#1e3f34; font-weight:600; }
+.my-timeoff-item .status-badge { font-size:.65rem; font-weight:700; padding:2px 8px; border-radius:30px; text-transform:uppercase; }
+.my-timeoff-item .status-badge.pending { background:#fdf6e3; color:#b3862d; }
+.my-timeoff-item .status-badge.approved { background:#e4f0ea; color:#2a6b55; }
+.my-timeoff-item .status-badge.denied { background:#f8dede; color:#a1411c; }
+.my-timeoff-item .request-reason, .my-timeoff-item .denial-reason { font-size:.75rem; color:#5b746a; margin-top:5px; }
+.my-timeoff-item .denial-reason { color:#a1411c; }
 .toast-container { position:fixed; bottom:16px; right:16px; left:16px; z-index:1200; display:flex; flex-direction:column; gap:8px; align-items:flex-end; pointer-events:none; }
 .toast { background:#1e4a3b; color:white; padding:12px 18px; border-radius:30px; box-shadow:0 10px 25px rgba(0,0,0,.2); font-size:.8rem; display:flex; align-items:center; gap:8px; animation:slideIn .25s ease; max-width:100%; pointer-events:auto; }
 .toast.warning { background:#b3862d; }
@@ -892,6 +923,34 @@ td.shift-cell.unavail-conflict-hover {
     .shifts-table { min-width:560px; }
     .cal-day-name { font-size:.5rem; }
 }
+@media print {
+    @page { size:landscape; margin:0.35in; }
+    body * { visibility:hidden !important; }
+    .schedule-section,
+    .schedule-section .schedule-header-bar,
+    .schedule-section .schedule-header-bar h2,
+    .schedule-section #weekLabel,
+    .schedule-section .schedule-group-header,
+    .schedule-section .shifts-table,
+    .schedule-section .shifts-table * { visibility:visible !important; }
+    .schedule-section { position:absolute !important; left:0; top:0; width:100%; margin:0; }
+    .schedule-section .daily-totals-row,
+    .schedule-section .draft-banner,
+    .schedule-section .manager-tools { display:none !important; }
+    .schedule-section .schedule-header-bar { display:flex !important; margin-bottom:8px; }
+    .schedule-section .schedule-header-bar > button,
+    .schedule-section .schedule-header-bar button,
+    .schedule-section .schedule-header-bar select { display:none !important; }
+    .schedule-section .schedule-header-bar .week-nav { background:none; border:0; padding:0; }
+    .schedule-section .schedule-header-bar .week-nav button { display:none !important; }
+    .schedule-section .table-scroll-wrap { overflow:visible !important; }
+    .schedule-section .shifts-table { width:100% !important; min-width:0 !important; table-layout:auto; box-shadow:none; font-size:9pt; }
+    .schedule-section .shifts-table tr { break-inside:avoid; page-break-inside:avoid; }
+    .schedule-section .schedule-group { break-inside:avoid; page-break-inside:avoid; margin-bottom:12px; }
+    .schedule-section .schedule-group-header { padding:5px 8px; }
+    .schedule-section .shift-block { min-height:0; padding:2px; border:0; background:#fff !important; font-size:8pt; }
+    .schedule-section .shift-block .hours { color:#333; }
+}
 </style>
 </head>
 <body>
@@ -1001,6 +1060,13 @@ td.shift-cell.unavail-conflict-hover {
             <button class="btn-small btn-outline" id="requestUnavailabilityBtn"><i class="fas fa-calendar-times"></i> Request Unavailability</button>
         </div>
     </div>
+    <div class="panel-card my-timeoff-panel hidden" id="myTimeoffPanel">
+        <div class="panel-header">
+            <h3><i class="fas fa-calendar-check"></i> My time-off requests</h3>
+            <span class="count-badge" id="myTimeoffCount">0 requests</span>
+        </div>
+        <div class="my-timeoff-list" id="myTimeoffList"><div class="empty-state">No time-off requests yet.</div></div>
+    </div>
 
     <div class="calendar-section">
         <div class="section-header">
@@ -1022,6 +1088,13 @@ td.shift-cell.unavail-conflict-hover {
             <button class="btn-small btn-outline" id="lunchSettingsBtn" style="display:none;"><i class="fas fa-utensils"></i> Lunch reminders</button>
     <h2><i class="fas fa-calendar-week"></i> Weekly schedule</h2>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <label for="scheduleViewSelect" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Schedule view</label>
+            <select id="scheduleViewSelect" class="btn-small btn-outline schedule-view-select" aria-label="Schedule view">
+                <option value="week">Week view</option>
+                <option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option>
+                <option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option>
+            </select>
+            <button class="btn-small btn-outline" id="printScheduleBtn" type="button"><i class="fas fa-print"></i> Print</button>
             <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" style="display:none;"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
         <button class="btn-small btn-outline" id="staffingSettingsBtn" style="display:none;"><i class="fas fa-sliders-h"></i> Edit minimums</button>
         <div class="week-nav">
@@ -1068,7 +1141,7 @@ td.shift-cell.unavail-conflict-hover {
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
-            <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Tap a shift to edit · drag to move · Alt+drag to duplicate</span>
+            <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Click or Enter to edit · drag to move · Alt+drag to duplicate · arrows navigate, Delete removes, 1–7 jump to day</span>
         </div>
     </div>
 
@@ -1357,9 +1430,22 @@ td.shift-cell.unavail-conflict-hover {
     <h3><i class="fas fa-clipboard-list"></i> Daily server assignments</h3>
     <p id="dailyServerDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
     <div id="dailyServerSections"></div>
+    <div class="popup-actions" id="dailyServerManageActions" style="justify-content:flex-start;">
+        <button class="btn-small btn-outline" id="manageDailySectionsBtn" type="button" style="display:none;"><i class="fas fa-list"></i> Manage sections</button>
+    </div>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelDailyServerBtn">Cancel</button>
         <button class="btn-small" id="saveDailyServerBtn">Save</button>
+    </div>
+</div>
+<div class="daily-section-manager-popup" id="dailySectionManagerPopup">
+    <h3><i class="fas fa-list"></i> Manage daily server sections</h3>
+    <p style="font-size:.78rem;color:#5b746a;margin-bottom:12px;">Rename sections, add or remove fields, and create sections for future daily assignments.</p>
+    <div id="dailySectionManageList"></div>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="addDailySectionBtn" type="button"><i class="fas fa-plus"></i> Add section</button>
+        <button class="btn-small btn-outline" id="cancelDailySectionManageBtn" type="button">Cancel</button>
+        <button class="btn-small" id="saveDailySectionManageBtn" type="button">Save sections</button>
     </div>
 </div>
 
@@ -1407,6 +1493,14 @@ td.shift-cell.unavail-conflict-hover {
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="coverageFixBtn"><i class="fas fa-arrow-left"></i> Fix it</button>
         <button class="btn-small btn-approve" id="coveragePublishBtn"><i class="fas fa-check-circle"></i> Publish anyway</button>
+    </div>
+</div>
+<div class="publish-conflict-popup" id="publishConflictPopup" role="dialog" aria-modal="true" aria-labelledby="publishConflictTitle">
+    <h3 id="publishConflictTitle"><i class="fas fa-exclamation-circle" style="color:#a1411c;"></i> Schedule conflicts found</h3>
+    <p style="font-size:.84rem;color:#5b746a;">Fix these issues before publishing. No schedule changes have been saved.</p>
+    <div class="publish-conflict-list" id="publishConflictList"></div>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="closePublishConflictBtn" type="button">Review schedule</button>
     </div>
 </div>
 
@@ -2466,6 +2560,7 @@ async function loadTimeoff() {
         deniedReason: r.denied_reason || null,
         requestedAt: new Date(r.created_at)
     }));
+    renderMyTimeoffRequests();
 }
 
 /* ---------------- UNAVAILABILITY LOADERS ---------------- */
@@ -2602,6 +2697,7 @@ function renderUnavailLists() {
             renderUnavailLists();
         });
     });
+    return true;
     oneEl.querySelectorAll('[data-del-one]').forEach(b => {
         b.addEventListener('click', () => {
             currentUnavail.one_off.splice(parseInt(b.dataset.delOne, 10), 1);
@@ -2732,7 +2828,12 @@ function applyRoleUI() {
     if (timeoffNoticeBtn) timeoffNoticeBtn.style.display = isManager() ? 'inline-flex' : 'none';
     const lunchBtn = $('lunchSettingsBtn');
     if (lunchBtn) lunchBtn.style.display = isManager() ? 'inline-flex' : 'none';
+    const printBtn = $('printScheduleBtn');
+    if (printBtn) printBtn.style.display = m ? 'inline-flex' : 'none';
+    const myTimeoffPanel = $('myTimeoffPanel');
+    if (myTimeoffPanel) myTimeoffPanel.classList.toggle('hidden', currentUser?.role !== 'employee');
     renderTimeoffRequestsPanel();
+    renderMyTimeoffRequests();
     renderEmployeeRolesPanel();
     renderAnnouncements();
 }
@@ -3004,16 +3105,22 @@ async function loadDailySectionDefinitions() {
     dailySectionDefaults = {};
     if (!currentUser?.companyId) {
         dailySections = FALLBACK_SECTIONS.map(s => ({ ...s, fields: [...s.fields] }));
-        return;
+        return true;
     }
     const { data, error } = await sb
         .from('daily_server_sections')
         .select('*')
         .eq('company_id', currentUser.companyId)
         .order('sort_order', { ascending: true });
-    if (error || !data || !data.length) {
+    if (error) {
+        console.error('Could not load daily server section definitions:', error);
+        showToast('Could not load daily server sections: ' + error.message, 'warning');
         dailySections = FALLBACK_SECTIONS.map(s => ({ ...s, fields: [...s.fields] }));
-        return;
+        return false;
+    }
+    if (!data || !data.length) {
+        dailySections = FALLBACK_SECTIONS.map(s => ({ ...s, fields: [...s.fields] }));
+        return true;
     }
     dailySections = data.map(row => ({
         id: row.id,
@@ -3027,6 +3134,152 @@ async function loadDailySectionDefinitions() {
             dailySectionDefaults[`${sec.key}.${slug}`] = sec.defaultServers[slug];
         });
     });
+    return true;
+}
+let dailySectionDraft = [];
+function renderDailySectionManager() {
+    $('dailySectionManageList').innerHTML = dailySectionDraft.map((section, index) => `
+        <div class="daily-section-editor" data-section-index="${index}" data-section-key="${esc(section.key || '')}">
+            <div class="daily-section-editor-head">
+                <input class="daily-section-label" type="text" maxlength="60" aria-label="Section name" value="${esc(section.label)}">
+                <button class="btn-small btn-outline" type="button" data-remove-section="${index}">Remove</button>
+            </div>
+            <div class="field-list">
+                ${(section.fields || []).map((field, fieldIndex) => `
+                    <div class="daily-field-editor">
+                        <input class="daily-field-name" type="text" maxlength="60" aria-label="Field name" value="${esc(field)}">
+                        <button class="btn-small btn-outline" type="button" data-remove-daily-field="${fieldIndex}">Remove field</button>
+                    </div>
+                `).join('')}
+            </div>
+            <button class="btn-small btn-outline" type="button" data-add-daily-field="${index}"><i class="fas fa-plus"></i> Add field</button>
+        </div>
+    `).join('');
+}
+function openDailySectionManager() {
+    if (!isManager()) return showToast('Only managers can manage daily server sections', 'denied');
+    dailySectionDraft = dailySections.map(section => ({
+        id: section.id || null,
+        key: section.key,
+        label: section.label,
+        fields: [...(section.fields || [])]
+    }));
+    renderDailySectionManager();
+    $('popupOverlay').classList.add('active');
+    $('dailySectionManagerPopup').classList.add('active');
+}
+function closeDailySectionManagerPopup() {
+    $('dailySectionManagerPopup').classList.remove('active');
+    if (!$('dailyServerPopup').classList.contains('active')) $('popupOverlay').classList.remove('active');
+}
+function addDailySectionDraft() {
+    dailySectionDraft.push({ id: null, key: '', label: 'New section', fields: ['Option 1'] });
+    renderDailySectionManager();
+}
+function handleDailySectionManagerClick(event) {
+    const removeSection = event.target.closest('[data-remove-section]');
+    if (removeSection) {
+        dailySectionDraft.splice(Number(removeSection.dataset.removeSection), 1);
+        renderDailySectionManager();
+        return;
+    }
+    const addField = event.target.closest('[data-add-daily-field]');
+    if (addField) {
+        const section = dailySectionDraft[Number(addField.dataset.addDailyField)];
+        if (section) {
+            section.fields.push(`Option ${section.fields.length + 1}`);
+            renderDailySectionManager();
+        }
+        return;
+    }
+    const removeField = event.target.closest('[data-remove-daily-field]');
+    if (removeField) {
+        const section = dailySectionDraft[Number(removeField.closest('[data-section-index]').dataset.sectionIndex)];
+        if (!section || section.fields.length <= 1) {
+            showToast('Each section needs at least one field', 'warning');
+            return;
+        }
+        section.fields.splice(Number(removeField.dataset.removeDailyField), 1);
+        renderDailySectionManager();
+    }
+}
+function createDailySectionKey(label) {
+    return label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+async function saveDailySectionDefinitions() {
+    if (!isManager()) return showToast('Only managers can manage daily server sections', 'denied');
+    const editors = Array.from($('dailySectionManageList').querySelectorAll('[data-section-index]'));
+    const proposed = [];
+    const seenKeys = new Set();
+    for (const editor of editors) {
+        const index = Number(editor.dataset.sectionIndex);
+        const draftSection = dailySectionDraft[index];
+        const label = editor.querySelector('.daily-section-label').value.trim();
+        const key = draftSection.key || createDailySectionKey(label);
+        const fields = Array.from(editor.querySelectorAll('.daily-field-name'), input => input.value.trim());
+        if (!label || !key || fields.length === 0 || fields.some(field => !field)) {
+            return showToast('Every section and field needs a name', 'warning');
+        }
+        if (seenKeys.has(key)) return showToast(`Section key "${key}" is duplicated`, 'warning');
+        const fieldKeys = fields.map(fieldSlug);
+        if (new Set(fieldKeys).size !== fieldKeys.length) {
+            return showToast(`Section "${label}" has duplicate field names`, 'warning');
+        }
+        seenKeys.add(key);
+        proposed.push({ id: draftSection.id, key, label, fields });
+    }
+    if (!proposed.length) return showToast('Keep at least one daily server section', 'warning');
+    if (!currentUser?.companyId) return showToast('Cannot save sections without a company profile', 'denied');
+
+    const currentDayValues = {};
+    document.querySelectorAll('#dailyServerSections [data-label-key], #dailyServerSections [data-server-key]').forEach(input => {
+        const key = input.dataset.labelKey || input.dataset.serverKey;
+        currentDayValues[key] = input.value;
+    });
+
+    for (let index = 0; index < proposed.length; index++) {
+        const section = proposed[index];
+        const values = {
+            label: section.label,
+            field_names: section.fields,
+            sort_order: index
+        };
+        const result = section.id
+            ? await sb.from('daily_server_sections').update(values)
+                .eq('id', section.id).eq('company_id', currentUser.companyId)
+            : await sb.from('daily_server_sections').insert({
+                ...values,
+                company_id: currentUser.companyId,
+                section_key: section.key,
+                default_servers: {}
+            });
+        if (result.error) {
+            return showToast('Could not save daily server sections: ' + result.error.message, 'denied');
+        }
+    }
+
+    const retainedIds = new Set(proposed.map(section => section.id).filter(Boolean));
+    for (const section of dailySections) {
+        if (!section.id || retainedIds.has(section.id)) continue;
+        const { error } = await sb.from('daily_server_sections').delete()
+            .eq('id', section.id).eq('company_id', currentUser.companyId);
+        if (error) return showToast('Sections were partly saved, but a removed section could not be deleted: ' + error.message, 'denied');
+    }
+
+    const dateToReopen = currentDailyDate;
+    if (!await loadDailySectionDefinitions()) return;
+    closeDailySectionManagerPopup();
+    if (dateToReopen) {
+        openDailyServerPopup(dateToReopen);
+        document.querySelectorAll('#dailyServerSections [data-label-key], #dailyServerSections [data-server-key]').forEach(input => {
+            const key = input.dataset.labelKey || input.dataset.serverKey;
+            if (Object.prototype.hasOwnProperty.call(currentDayValues, key)) {
+                const value = currentDayValues[key];
+                if (input.tagName !== 'SELECT' || Array.from(input.options).some(option => option.value === value)) input.value = value;
+            }
+        });
+    }
+    showToast('Daily server sections saved', 'success');
 }
 async function preloadDailyServerForMonth(year, month) {
     if (!isManagerOrAssistant() || !currentUser?.companyId) return;
@@ -3042,6 +3295,7 @@ async function preloadDailyServerForMonth(year, month) {
 }
 function openDailyServerPopup(dateStr) {
     if (!isManagerOrAssistant()) return;
+    $('manageDailySectionsBtn').style.display = isManager() ? 'inline-flex' : 'none';
     currentDailyDate = dateStr;
     const dateObj = parseYmd(dateStr);
     const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
@@ -3175,7 +3429,7 @@ function getEffectiveShifts(emp, dayIdx) {
 function renderGroupTable(tbody, group, groupKey) {
     tbody.innerHTML = '';
     const isMgr = isManagerOrAssistant(), key = weekKey(weekStartDate), hasPending = pendingWeeks.has(key);
-    group.forEach(emp => {
+    group.forEach((emp, empRowIndex) => {
         const tr = document.createElement('tr');
         let total = 0;
         for (let d = 0; d < 7; d++) { getEffectiveShifts(emp, d).forEach(s => total += s.hours); }
@@ -3196,9 +3450,15 @@ td0.innerHTML = `<div class="employee-cell">
             td.className = 'shift-cell';
             td.dataset.empId = emp.id;
             td.dataset.dayIdx = d;
+            td.dataset.groupKey = groupKey;
+            td.tabIndex = empRowIndex === 0 && d === 0 ? 0 : -1;
             const allShifts = getEffectiveShifts(emp, d);
             const origShifts = emp.shifts[d] || [];
             const visible = allShifts.map((s, idx) => ({ s, idx })).filter(x => groupForPosition(x.s.position) === groupKey);
+            const cellDate = getDayDateFromWeek(d);
+            const dateLabel = cellDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+            td.setAttribute('aria-label', `${emp.name}, ${dateLabel}. ${visible.length ? `${visible.length} scheduled shift${visible.length === 1 ? '' : 's'}` : 'No shift scheduled'}`);
+            td.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Enter Delete 1 2 3 4 5 6 7');
             const stack = document.createElement('div');
             stack.className = 'shift-stack';
             if (visible.length) {
@@ -3210,9 +3470,11 @@ td0.innerHTML = `<div class="employee-cell">
                     block.dataset.empId = emp.id;
                     block.dataset.dayIdx = d;
                     block.dataset.shiftIdx = idx;
+                    block.tabIndex = isMgr && visible.length > 1 ? 0 : -1;
+                    block.setAttribute('aria-label', `${emp.name}, ${dateLabel}, ${formatTime(shift.start)} to ${formatTime(shift.end)}, ${shift.position}`);
                     block.draggable = isMgr;
                     block.innerHTML = `<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs</span>`;
-                    block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
+                    block.addEventListener('click', e => { e.stopPropagation(); focusScheduleCell(td); if (!isMgr) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
                     if (isMgr) attachDragHandlers(block);
                     stack.appendChild(block);
                 });
@@ -3222,15 +3484,115 @@ td0.innerHTML = `<div class="employee-cell">
                 block.innerText = '—';
                 block.dataset.empId = emp.id;
                 block.dataset.dayIdx = d;
-                block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can add shifts'); openShiftEditor(emp.id, d, null, groupKey); });
+                block.tabIndex = -1;
+                block.addEventListener('click', e => { e.stopPropagation(); focusScheduleCell(td); if (!isMgr) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can add shifts'); openShiftEditor(emp.id, d, null, groupKey); });
                 stack.appendChild(block);
             }
+            td.addEventListener('click', () => focusScheduleCell(td));
             if (isMgr) attachDropTarget(td);
             td.appendChild(stack);
             tr.appendChild(td);
         }
         tbody.appendChild(tr);
     });
+}
+function focusScheduleCell(cell) {
+    const tbody = cell?.closest('tbody');
+    if (!tbody || !cell.isConnected) return;
+    tbody.querySelectorAll('td.shift-cell').forEach(item => { item.tabIndex = -1; });
+    cell.tabIndex = 0;
+    cell.focus();
+}
+function focusScheduleCellFor(empId, dayIdx, groupKey) {
+    const tbody = $(groupKey === 'boh' ? 'bohShiftsTableBody' : 'fohShiftsTableBody');
+    const cell = Array.from(tbody.querySelectorAll('td.shift-cell')).find(item =>
+        item.dataset.empId === empId && Number(item.dataset.dayIdx) === dayIdx
+    );
+    if (cell) focusScheduleCell(cell);
+}
+function handleScheduleGridKeydown(event) {
+    if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+    if ($('shiftEditorPopup').classList.contains('active')) return;
+    const cell = event.target.closest('td.shift-cell');
+    if (!cell || cell.hidden) return;
+    const tbody = cell.closest('tbody');
+    let dayIdx = Number(cell.dataset.dayIdx);
+    const daySelect = $('scheduleViewSelect');
+    const dayViewActive = daySelect.value !== 'week';
+    const rows = Array.from(tbody.querySelectorAll('tr')).filter(row => row.querySelector('td.shift-cell'));
+    const rowIdx = rows.indexOf(cell.closest('tr'));
+
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        let nextRow = rowIdx;
+        let nextDay = dayIdx;
+        if (event.key === 'ArrowLeft') nextDay--;
+        if (event.key === 'ArrowRight') nextDay++;
+        if (event.key === 'ArrowUp') nextRow--;
+        if (event.key === 'ArrowDown') nextRow++;
+        if (dayViewActive && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+            if (nextDay < 0 || nextDay > 6) return;
+            daySelect.value = String(nextDay);
+            applyScheduleView();
+            const targetCell = rows[rowIdx]?.querySelector(`td.shift-cell[data-day-idx="${nextDay}"]`);
+            if (targetCell) focusScheduleCell(targetCell);
+            return;
+        }
+        const targetRow = rows[nextRow];
+        const targetCell = targetRow?.querySelector(`td.shift-cell[data-day-idx="${nextDay}"]`);
+        if (targetCell) focusScheduleCell(targetCell);
+        return;
+    }
+
+    if (/^[1-7]$/.test(event.key)) {
+        event.preventDefault();
+        const targetDay = Number(event.key) - 1;
+        if (dayViewActive) {
+            daySelect.value = String(targetDay);
+            applyScheduleView();
+            dayIdx = targetDay;
+        }
+        const targetCell = cell.parentElement.querySelector(`td.shift-cell[data-day-idx="${targetDay}"]`);
+        if (targetCell) focusScheduleCell(targetCell);
+        return;
+    }
+
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        const shiftBlock = event.target.closest('.shift-block:not(.empty)');
+        const firstShift = cell.querySelector('.shift-block:not(.empty)');
+        const shiftIdx = shiftBlock ? Number(shiftBlock.dataset.shiftIdx)
+            : firstShift ? Number(firstShift.dataset.shiftIdx) : null;
+        openShiftEditor(cell.dataset.empId, dayIdx, shiftIdx, cell.dataset.groupKey);
+        return;
+    }
+
+    if (event.key !== 'Delete') return;
+    event.preventDefault();
+    if (!isManagerOrAssistant()) {
+        showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can remove shifts');
+        return;
+    }
+    const shiftBlock = event.target.closest('.shift-block:not(.empty)');
+    const shiftBlocks = Array.from(cell.querySelectorAll('.shift-block:not(.empty)'));
+    let shiftIdx;
+    if (shiftBlock) {
+        shiftIdx = Number(shiftBlock.dataset.shiftIdx);
+    } else if (shiftBlocks.length === 1) {
+        shiftIdx = Number(shiftBlocks[0].dataset.shiftIdx);
+    } else if (shiftBlocks.length > 1) {
+        shiftBlocks[0].focus();
+        showToast('Multiple shifts here. Select the shift, then press Delete again.');
+        return;
+    } else {
+        return;
+    }
+
+    if (!stageShiftRemoval(cell.dataset.empId, dayIdx, shiftIdx)) return;
+    renderSchedule();
+    focusScheduleCellFor(cell.dataset.empId, dayIdx, cell.dataset.groupKey);
+    showToast('Shift removal staged — approve all changes to publish');
 }
 let dragPayload = null;
 function attachDragHandlers(block) {
@@ -3366,7 +3728,41 @@ function renderSchedule() {
     renderTotalsRow(foh, 'fohTotalsRow', 'foh');
     renderTotalsRow(boh, 'bohTotalsRow', 'boh');
     $('draftBanner').classList.toggle('hidden', !(isManagerOrAssistant() && pendingWeeks.has(weekKey(weekStartDate))));
+    applyScheduleView();
     updateTodayCard();
+}
+let scheduleViewBeforePrint = null;
+window.addEventListener('beforeprint', () => {
+    const select = $('scheduleViewSelect');
+    if (select && select.value !== 'week') {
+        scheduleViewBeforePrint = select.value;
+        select.value = 'week';
+        applyScheduleView();
+    }
+});
+window.addEventListener('afterprint', () => {
+    const select = $('scheduleViewSelect');
+    if (select && scheduleViewBeforePrint !== null) {
+        select.value = scheduleViewBeforePrint;
+        scheduleViewBeforePrint = null;
+        applyScheduleView();
+    }
+});
+function applyScheduleView() {
+    const select = $('scheduleViewSelect');
+    const schedule = document.querySelector('.schedule-section');
+    if (!select || !schedule) return;
+    let dayIdx = select.value === 'week' ? null : Number(select.value);
+    if (dayIdx !== null && (!Number.isInteger(dayIdx) || dayIdx < 0 || dayIdx > 6)) {
+        select.value = 'week';
+        dayIdx = null;
+    }
+    schedule.classList.toggle('day-view', dayIdx !== null);
+    document.querySelectorAll('.schedule-section .shifts-table tr').forEach(row => {
+        Array.from(row.cells).forEach((cell, cellIdx) => {
+            cell.hidden = dayIdx !== null && cellIdx !== 0 && cellIdx !== dayIdx + 1;
+        });
+    });
 }
 function updateTodayCard() {
     if (!currentUser || currentUser.role !== 'employee') {
@@ -3448,10 +3844,16 @@ function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
     $('shiftEditorPopup').classList.add('active');
 }
 function closeShiftEditor() {
+    const focusTarget = editingEmpId && editingDayIdx !== null
+        ? { empId: editingEmpId, dayIdx: editingDayIdx, groupKey: editingGroupKey }
+        : null;
     $('popupOverlay').classList.remove('active');
     $('shiftEditorPopup').classList.remove('active');
     editingEmpId = null; editingDayIdx = null; editingShiftRowId = null;
     $('shiftListEditor').style.display = 'none';
+    if (focusTarget) requestAnimationFrame(() =>
+        focusScheduleCellFor(focusTarget.empId, focusTarget.dayIdx, focusTarget.groupKey)
+    );
 }
 function stageShiftChange(empId, dayIdx, shiftIdx, newShift) {
     const pw = ensurePendingWeek();
@@ -3476,9 +3878,16 @@ function saveShift() {
     closeShiftEditor(); renderSchedule();
     showToast('Shift change staged — approve all changes to publish');
 }
+function stageShiftRemoval(empId, dayIdx, shiftIdx) {
+    if (!isManagerOrAssistant()) return false;
+    const emp = employees.find(employee => employee.id === empId);
+    if (!emp || !getEffectiveShifts(emp, dayIdx)[shiftIdx]) return false;
+    stageShiftChange(empId, dayIdx, shiftIdx, null);
+    return true;
+}
 function deleteShift() {
     if (!editingEmpId || editingDayIdx === null || editingShiftRowId === null) return;
-    stageShiftChange(editingEmpId, editingDayIdx, editingShiftRowId, null);
+    if (!stageShiftRemoval(editingEmpId, editingDayIdx, editingShiftRowId)) return;
     closeShiftEditor(); renderSchedule(); showToast('Shift removal staged — approve all changes to publish');
 }
 $('addAnotherShiftBtn').addEventListener('click', () => {
@@ -3552,15 +3961,49 @@ function findCoverageShortfalls() {
         const foh = countScheduledForDay('foh', d);
         const boh = countScheduledForDay('boh', d);
         const issues = [];
-        if (foh < minFoh) issues.push(`${foh}/${minFoh} FOH`);
-        if (boh < minBoh) issues.push(`${boh}/${minBoh} BOH`);
-        if (issues.length) shortfalls.push(`${label}: ${issues.join(', ')}`);
+        const suggestions = [];
+        if (foh < minFoh) {
+            issues.push(`${foh}/${minFoh} FOH`);
+            suggestions.push({ group: 'FOH', names: findAvailableEmployeesForDay('foh', d, dateObj) });
+        }
+        if (boh < minBoh) {
+            issues.push(`${boh}/${minBoh} BOH`);
+            suggestions.push({ group: 'BOH', names: findAvailableEmployeesForDay('boh', d, dateObj) });
+        }
+        if (issues.length) shortfalls.push({ label, issues, suggestions });
     }
     return shortfalls;
 }
+function findAvailableEmployeesForDay(groupKey, dayIdx, dateObj) {
+    const dateStr = ymd(dateObj);
+    return employees.filter(emp => {
+        if (!(emp.types || []).includes(groupKey)) return false;
+        if (getEffectiveShifts(emp, dayIdx).length) return false;
+        if (timeoffRequests.some(req =>
+            req.empId === emp.id && ['pending', 'approved'].includes(req.status) &&
+            req.start <= dateObj && req.end >= dateObj
+        )) return false;
+        const unavailable = allUnavailability[emp.id];
+        if (!unavailable) return true;
+        const weekday = dateObj.getDay();
+        return !(unavailable.recurring || []).some(item => Number(item.weekday) === weekday) &&
+            !(unavailable.one_off || []).some(item => item.date === dateStr);
+    }).map(emp => emp.name);
+}
 function openCoveragePopup(shortfalls, onPublishAnyway) {
     coveragePublishCallback = onPublishAnyway;
-    $('coverageShortfallList').innerHTML = shortfalls.map(s => '• ' + esc(s)).join('<br>');
+    $('coverageShortfallList').innerHTML = shortfalls.map(item => `
+        <div class="coverage-day">
+            <strong>${esc(item.label)}: ${esc(item.issues.join(', '))}</strong>
+            ${item.suggestions.map(suggestion => `
+                <div class="coverage-candidates">
+                    Available unscheduled ${esc(suggestion.group)}: ${suggestion.names.length
+                        ? suggestion.names.map(esc).join(', ')
+                        : 'No candidates found with no shifts, time off, or listed unavailability.'}
+                </div>
+            `).join('')}
+        </div>
+    `).join('');
     $('coverageMinLine').innerHTML = `Minimums: <strong>${staffingMinimums.foh} FOH</strong> and <strong>${staffingMinimums.boh} BOH</strong> per day.`;
     $('popupOverlay').classList.add('active');
     $('coveragePopup').classList.add('active');
@@ -3569,6 +4012,92 @@ function closeCoveragePopup() {
     $('popupOverlay').classList.remove('active');
     $('coveragePopup').classList.remove('active');
     coveragePublishCallback = null;
+}
+function getPublishUnavailabilityConflict(empId, dateObj, start, end) {
+    const info = allUnavailability[empId];
+    if (!info) return null;
+    const startParts = start.split(':').map(Number);
+    const endParts = end.split(':').map(Number);
+    const shiftStart = Math.floor(dateObj.getTime() / 60000) + startParts[0] * 60 + startParts[1];
+    let shiftEnd = Math.floor(dateObj.getTime() / 60000) + endParts[0] * 60 + endParts[1];
+    if (shiftEnd <= shiftStart) shiftEnd += 1440;
+
+    for (let offset = -1; offset <= 1; offset++) {
+        const unavailableDate = addDays(dateObj, offset);
+        const unavailableDateString = ymd(unavailableDate);
+        const dayStart = Math.floor(unavailableDate.getTime() / 60000);
+        const ranges = [
+            ...(info.recurring || [])
+                .filter(item => Number(item.weekday) === unavailableDate.getDay())
+                .map(item => ({ ...item, description: `Usually unavailable ${WEEKDAY_NAMES[unavailableDate.getDay()]}` })),
+            ...(info.one_off || [])
+                .filter(item => item.date === unavailableDateString)
+                .map(item => ({ ...item, description: `Unavailable ${formatDateShort(unavailableDate)}` }))
+        ];
+        for (const range of ranges) {
+            const rangeStartParts = range.start.split(':').map(Number);
+            const rangeEndParts = range.end.split(':').map(Number);
+            const rangeStart = dayStart + rangeStartParts[0] * 60 + rangeStartParts[1];
+            let rangeEnd = dayStart + rangeEndParts[0] * 60 + rangeEndParts[1];
+            if (rangeEnd <= rangeStart) rangeEnd += 1440;
+            if (shiftStart < rangeEnd && rangeStart < shiftEnd) {
+                return `${range.description} ${formatTime(range.start)}–${formatTime(range.end)}`;
+            }
+        }
+    }
+    return null;
+}
+function findScheduleConflicts(rows) {
+    const conflicts = [];
+    const byEmployee = {};
+    const weeklyHours = {};
+    const employeeNames = Object.fromEntries(employees.map(emp => [emp.id, emp.name]));
+    rows.forEach(row => {
+        const date = parseYmd(row.shift_date);
+        const name = employeeNames[row.user_id] || 'Employee';
+        const unavailable = getPublishUnavailabilityConflict(row.user_id, date, row.start_time, row.end_time);
+        if (unavailable) {
+            conflicts.push(`${name} on ${formatDateShort(date)}: shift ${formatTime(row.start_time)}–${formatTime(row.end_time)} overlaps ${unavailable}.`);
+        }
+        const [startHour, startMinute] = row.start_time.split(':').map(Number);
+        const [endHour, endMinute] = row.end_time.split(':').map(Number);
+        const midnightMinutes = Math.floor(date.getTime() / 60000);
+        const startAt = midnightMinutes + startHour * 60 + startMinute;
+        let endAt = midnightMinutes + endHour * 60 + endMinute;
+        if (endAt <= startAt) endAt += 1440;
+        (byEmployee[row.user_id] = byEmployee[row.user_id] || []).push({
+            ...row,
+            startAt,
+            endAt
+        });
+        weeklyHours[row.user_id] = (weeklyHours[row.user_id] || 0) + Number(row.hours || 0);
+    });
+    Object.values(byEmployee).forEach(employeeRows => {
+        employeeRows.sort((a, b) => a.startAt - b.startAt);
+        for (let i = 0; i < employeeRows.length; i++) {
+            for (let j = i + 1; j < employeeRows.length; j++) {
+                if (employeeRows[j].startAt >= employeeRows[i].endAt) break;
+                const first = employeeRows[i], second = employeeRows[j];
+                const name = employeeNames[first.user_id] || 'Employee';
+                conflicts.push(`${name}: overlapping shifts on ${formatDateShort(parseYmd(first.shift_date))} (${formatTime(first.start_time)}–${formatTime(first.end_time)}) and ${formatDateShort(parseYmd(second.shift_date))} (${formatTime(second.start_time)}–${formatTime(second.end_time)}).`);
+            }
+        }
+    });
+    Object.entries(weeklyHours).forEach(([userId, hours]) => {
+        if (hours > 40) conflicts.push(`${employeeNames[userId] || 'Employee'}: ${Math.round(hours * 10) / 10} hours scheduled this week (maximum is 40).`);
+    });
+    return conflicts;
+}
+function openPublishConflictPopup(conflicts) {
+    $('publishConflictList').innerHTML = conflicts.map(conflict =>
+        `<div class="publish-conflict-item">${esc(conflict)}</div>`
+    ).join('');
+    $('popupOverlay').classList.add('active');
+    $('publishConflictPopup').classList.add('active');
+}
+function closePublishConflictPopup() {
+    $('publishConflictPopup').classList.remove('active');
+    $('popupOverlay').classList.remove('active');
 }
 function openStaffingSettings() {
     if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
@@ -3705,8 +4234,10 @@ function buildUserScheduleChangeMessage(weekStart, changes) {
 }
 
 async function doPublishWeek() {
+    if (!isManagerOrAssistant()) return showToast('Only managers can publish schedules', 'denied');
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) return;
+    if (!currentUser?.companyId) return showToast('Cannot publish without a company profile', 'denied');
 
     const pending = pendingWeeks.get(key);
     const rows = [];
@@ -3725,20 +4256,31 @@ async function doPublishWeek() {
         });
     });
 
+    const conflicts = findScheduleConflicts(rows);
+    if (conflicts.length) {
+        openPublishConflictPopup(conflicts);
+        return;
+    }
+
     const weekFrom = ymd(weekStartDate);
-    const weekTo = ymd(addDays(weekStartDate, 6));
+    const publishRows = rows.map(({ user_id, shift_date, start_time, end_time, position, hours }) =>
+        ({ user_id, shift_date, start_time, end_time, position, hours })
+    );
+    const { data: existingRows, error: publishErr } = await sb.rpc('publish_schedule_week', {
+        p_company_id: currentUser.companyId,
+        p_week_start: weekFrom,
+        p_shifts: publishRows
+    });
+    if (publishErr) return showToast('Could not publish schedule: ' + publishErr.message, 'denied');
 
-    let existingQ = sb.from('shifts')
-        .select('id, user_id, shift_date, start_time, end_time, position')
-        .gte('shift_date', weekFrom)
-        .lte('shift_date', weekTo);
-    if (currentUser?.companyId) existingQ = existingQ.eq('company_id', currentUser.companyId);
-    const { data: existingRows, error: selectErr } = await existingQ;
-    if (selectErr) return showToast('Could not read existing shifts: ' + selectErr.message, 'denied');
-
+    const previousRows = (existingRows || []).map(row => ({
+        ...row,
+        start_time: String(row.start_time).slice(0, 5),
+        end_time: String(row.end_time).slice(0, 5)
+    }));
     const dayLabels = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
     const oldByUser = {};
-    (existingRows || []).forEach(r => {
+    previousRows.forEach(r => {
         if (!oldByUser[r.user_id]) oldByUser[r.user_id] = {};
         if (!oldByUser[r.user_id][r.shift_date]) oldByUser[r.user_id][r.shift_date] = [];
         oldByUser[r.user_id][r.shift_date].push(r);
@@ -3807,18 +4349,6 @@ async function doPublishWeek() {
     });
 
     const changedUserIds = Object.keys(userChangeDetails);
-
-    if (rows.length) {
-        const { error: insertErr } = await sb.from('shifts').insert(rows);
-        if (insertErr) return showToast('Could not save new shifts: ' + insertErr.message, 'denied');
-    }
-    const existingIds = (existingRows || []).map(r => r.id);
-    if (existingIds.length) {
-        const { error: deleteErr } = await sb.from('shifts').delete().in('id', existingIds);
-        if (deleteErr) {
-            showToast('Saved new shifts, but could not remove old ones: ' + deleteErr.message, 'warning');
-        }
-    }
 
     pendingWeeks.delete(key);
     await loadWeekShifts();
@@ -3949,6 +4479,29 @@ function renderTimeoffRequestsPanel() {
         const urgentLabel = minNoticeDays === 1 ? 'Less than 1 day away' : `Less than ${minNoticeDays} days away`;
         return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${urgent ? `<span class="urgent-tag">${urgentLabel}</span>` : ''}</div><div class="request-actions"><button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button></div></div>`;
     }).join('');
+}
+function renderMyTimeoffRequests() {
+    if (!currentUser || currentUser.role !== 'employee') return;
+    const list = $('myTimeoffList');
+    if (!list) return;
+    const requests = timeoffRequests
+        .filter(req => req.empId === currentUser.id)
+        .sort((a, b) => a.start - b.start);
+    $('myTimeoffCount').innerText = `${requests.length} ${requests.length === 1 ? 'request' : 'requests'}`;
+    if (!requests.length) {
+        list.innerHTML = '<div class="empty-state">No time-off requests yet.</div>';
+        return;
+    }
+    list.innerHTML = requests.map(req => `
+        <div class="my-timeoff-item">
+            <div class="request-head">
+                <span class="request-dates">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span>
+                <span class="status-badge ${esc(req.status)}">${esc(req.status)}</span>
+            </div>
+            ${req.reason && req.reason !== '(no reason given)' ? `<div class="request-reason">Reason: ${esc(req.reason)}</div>` : ''}
+            ${req.status === 'denied' && req.deniedReason ? `<div class="denial-reason">Denial reason: ${esc(req.deniedReason)}</div>` : ''}
+        </div>
+    `).join('');
 }
 
 /* ---------------- TIME-OFF DENY (with reason) ---------------- */
@@ -4598,8 +5151,18 @@ async function initApp() {
 }
 
 /* ---------------- WIRING ---------------- */
+$('fohShiftsTableBody').addEventListener('keydown', handleScheduleGridKeydown);
+$('bohShiftsTableBody').addEventListener('keydown', handleScheduleGridKeydown);
+$('scheduleViewSelect').addEventListener('change', applyScheduleView);
+$('printScheduleBtn').addEventListener('click', () => window.print());
 $('repeatSelect').addEventListener('change', syncNthWeekdayVisibility);
 $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
+$('closePublishConflictBtn').addEventListener('click', closePublishConflictPopup);
+$('manageDailySectionsBtn').addEventListener('click', openDailySectionManager);
+$('addDailySectionBtn').addEventListener('click', addDailySectionDraft);
+$('cancelDailySectionManageBtn').addEventListener('click', closeDailySectionManagerPopup);
+$('saveDailySectionManageBtn').addEventListener('click', saveDailySectionDefinitions);
+$('dailySectionManageList').addEventListener('click', handleDailySectionManagerClick);
 $('coveragePublishBtn').addEventListener('click', () => {
     const cb = coveragePublishCallback;
     if (cb) cb();
@@ -4734,6 +5297,8 @@ $('popupOverlay').addEventListener('click', () => {
     closeDenyTimeoffPopup();
     closeEmployeeNotesPopup();
     closeCalendarSubscriptionPopup();
+    closePublishConflictPopup();
+    closeDailySectionManagerPopup();
     $('dailyServerPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 });
