@@ -1130,7 +1130,7 @@ td.shift-cell.unavail-conflict-hover {
 
         <div class="draft-banner hidden" id="draftBanner">
             <i class="fas fa-file-alt"></i>
-            <span><strong>Pending changes</strong> — approve to publish to everyone.</span>
+            <span id="draftNoticeText"><strong>Pending changes</strong> — approve to publish to everyone.</span>
             <div class="draft-actions">
                 <button class="btn-small btn-approve" id="approveDraftBtn"><i class="fas fa-check-circle"></i> Approve all</button>
                 <button class="btn-small btn-outline" id="discardDraftBtn"><i class="fas fa-trash"></i> Discard</button>
@@ -1145,7 +1145,7 @@ td.shift-cell.unavail-conflict-hover {
     </div>
 
     <div class="manager-panel-grid hidden" id="managerPanelGrid">
-        <div class="panel-card">
+        <div class="panel-card" id="managerTimeoffPanel">
             <div class="panel-header">
                 <h3><i class="fas fa-clock"></i> Time-off requests</h3>
                 <span class="count-badge" id="timeoffCountBadge">0 pending</span>
@@ -1182,7 +1182,7 @@ td.shift-cell.unavail-conflict-hover {
             </div>
         </div>
 
-        <div class="panel-card">
+        <div class="panel-card" id="weeklyReportSettingsCard">
             <div class="panel-header"><h3><i class="fas fa-clock"></i> Manager report</h3></div>
             <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Reports are sent at 8:00 AM and cover the previous full period. Monthly reports are sent on the first Monday.</p>
             <label for="weeklyReportFrequencySelect" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Report frequency</label>
@@ -1196,6 +1196,20 @@ td.shift-cell.unavail-conflict-hover {
                 <option value="America/Denver">America/Denver (Mountain Time)</option>
             </select>
             <button class="btn-small btn-outline" id="saveWeeklyReportSettingsBtn" type="button">Save report settings</button>
+        </div>
+
+        <div class="panel-card" id="companyFeatureSettingsCard">
+            <div class="panel-header"><h3><i class="fas fa-toggle-on"></i> Company features</h3></div>
+            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Choose which features are available to your company.</p>
+            <label><input type="checkbox" data-company-feature="mobile_day_view"> Mobile day view</label>
+            <label><input type="checkbox" data-company-feature="weekly_reports"> Weekly manager reports</label>
+            <label><input type="checkbox" data-company-feature="team_broadcasts"> Team email and text broadcasts</label>
+            <label><input type="checkbox" data-company-feature="offline_edits"> Offline schedule drafts</label>
+            <label><input type="checkbox" data-company-feature="time_off_requests"> Time-off requests</label>
+            <label><input type="checkbox" data-company-feature="daily_server_sections"> Daily server sections</label>
+            <label><input type="checkbox" data-company-feature="coverage_suggestions"> Coverage suggestions</label>
+            <label><input type="checkbox" data-company-feature="web_push_notifications"> Web push notifications</label>
+            <button class="btn-small btn-outline" id="saveCompanyFeaturesBtn" type="button">Save feature settings</button>
         </div>
 
       <div class="panel-card" style="grid-column:1 / -1;">
@@ -1713,6 +1727,24 @@ const parseYmd = s => { const [a,b,c] = s.split('-').map(Number); return new Dat
 const addDays = (d,n) => { const x = new Date(d); x.setDate(x.getDate()+n); return x; };
 const mondayOf = d => addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -((d.getDay()+6)%7));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DEFAULT_COMPANY_TIMEZONE = 'America/Denver';
+const FEATURE_FLAG_KEYS = [
+    'mobile_day_view', 'weekly_reports', 'team_broadcasts', 'offline_edits',
+    'time_off_requests', 'daily_server_sections', 'coverage_suggestions',
+    'web_push_notifications'
+];
+let companyTimezone = DEFAULT_COMPANY_TIMEZONE;
+let companyFeatures = {};
+function dateInTimezone(date, timezone) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: timezone, year: 'numeric', month: 'numeric', day: 'numeric'
+    }).formatToParts(date);
+    const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return new Date(Number(values.year), Number(values.month) - 1, Number(values.day));
+}
+function isFeatureEnabled(key) {
+    return !FEATURE_FLAG_KEYS.includes(key) || companyFeatures[key] !== false;
+}
 
 function groupForPosition(pos) {
     const p = String(pos || '').toLowerCase().trim();
@@ -1737,17 +1769,21 @@ function positionOptionsForTypes(types) {
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], announcements = [], announcementsChannel = null, todayShift = null, tomorrowShift = null;
+const BROADCAST_COOLDOWN_MS = 60 * 1000;
+let broadcastInProgress = false;
 let editingAnnouncementId = null;
 let forcePasswordSet = false;
 let dailyServerCache = {};
 let currentDailyDate = null;
-const now0 = new Date();
-const today = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate());
+let today = dateInTimezone(new Date(), companyTimezone);
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
 let weekStartDate = mondayOf(today);
 const pendingWeeks = new Map();
+const PENDING_DRAFT_PREFIX = 'arveit-pending-schedule-v1:';
 let offlineScheduleMode = false;
+let offlineScheduleAvailable = false;
 let lastOfflineScheduleAt = null;
+let pendingDraftStorageWarningShown = false;
 let editingEmpId = null, editingDayIdx = null, editingShiftRowId = null, editingGroupKey = 'foh';
 
 /* ============================================================
@@ -1767,6 +1803,90 @@ const OFFLINE_CACHE_PREFIX = 'arveit-offline-schedule-v1:';
 function offlineCacheKey(userId) {
     return OFFLINE_CACHE_PREFIX + userId;
 }
+function pendingDraftKey(userId) {
+    return PENDING_DRAFT_PREFIX + userId;
+}
+function updateCompanyTimezone(timezone) {
+    try {
+        new Intl.DateTimeFormat('en-US', { timeZone: timezone });
+    } catch (error) {
+        console.error('Invalid company timezone:', timezone, error);
+        return false;
+    }
+    if (companyTimezone === timezone) return false;
+    const previousToday = today;
+    const previousCurrentWeek = weekKey(mondayOf(previousToday));
+    const viewingCurrentWeek = weekKey(weekStartDate) === previousCurrentWeek;
+    const showingCurrentMonth = currentYear === previousToday.getFullYear() &&
+        currentMonth === previousToday.getMonth();
+    companyTimezone = timezone;
+    today = dateInTimezone(new Date(), companyTimezone);
+    if (viewingCurrentWeek) weekStartDate = mondayOf(today);
+    if (showingCurrentMonth) {
+        currentYear = today.getFullYear();
+        currentMonth = today.getMonth();
+    }
+    cacheOfflineUser();
+    return true;
+}
+function persistPendingScheduleDrafts() {
+    if (!currentUser?.id) return;
+    const key = pendingDraftKey(currentUser.id);
+    try {
+        if (pendingWeeks.size) {
+            localStorage.setItem(key, JSON.stringify(Array.from(pendingWeeks.entries())));
+        } else {
+            localStorage.removeItem(key);
+        }
+        pendingDraftStorageWarningShown = false;
+    } catch (error) {
+        console.error('Could not save pending schedule drafts locally:', error);
+        if (!pendingDraftStorageWarningShown) {
+            showToast('Could not save offline schedule drafts on this device', 'warning');
+            pendingDraftStorageWarningShown = true;
+        }
+    }
+}
+function restorePendingScheduleDrafts(userId) {
+    if (!userId) return;
+    try {
+        const raw = localStorage.getItem(pendingDraftKey(userId));
+        if (!raw) return;
+        const entries = JSON.parse(raw);
+        if (!Array.isArray(entries)) throw new Error('Invalid saved draft list');
+        entries.forEach(entry => {
+            const [key, draft] = entry || [];
+            if (typeof key !== 'string' || !/^\d{4}-\d{1,2}-\d{1,2}$/.test(key) ||
+                !draft?.shifts || typeof draft.shifts !== 'object') {
+                throw new Error('Invalid saved schedule draft');
+            }
+            Object.values(draft.shifts).forEach(days => {
+                if (!Array.isArray(days) || days.length !== 7 ||
+                    days.some(day => !Array.isArray(day) || day.some(shift =>
+                        !shift || typeof shift !== 'object' ||
+                        typeof shift.start !== 'string' || typeof shift.end !== 'string'
+                    ))) {
+                    throw new Error('Invalid shifts in saved schedule draft');
+                }
+            });
+            if (draft.base) {
+                Object.values(draft.base).forEach(days => {
+                    if (!Array.isArray(days) || days.length !== 7 ||
+                        days.some(day => !Array.isArray(day) || day.some(shift =>
+                            !shift || typeof shift !== 'object' ||
+                            typeof shift.start !== 'string' || typeof shift.end !== 'string'
+                        ))) {
+                        throw new Error('Invalid baseline in saved schedule draft');
+                    }
+                });
+            }
+            pendingWeeks.set(key, draft);
+        });
+    } catch (error) {
+        console.error('Could not restore pending schedule drafts:', error);
+        showToast('Saved offline schedule drafts could not be restored', 'warning');
+    }
+}
 function readOfflineCache(userId) {
     if (!userId) return null;
     try {
@@ -1783,6 +1903,9 @@ function readOfflineCache(userId) {
 function restoreOfflineUser(userId) {
     const cache = readOfflineCache(userId);
     if (!cache?.user) return false;
+    if (cache.companyTimezone) updateCompanyTimezone(cache.companyTimezone);
+    companyFeatures = cache.companyFeatures && typeof cache.companyFeatures === 'object'
+        ? cache.companyFeatures : {};
     currentUser = {
         ...cache.user,
         email: '',
@@ -1816,6 +1939,8 @@ function cacheOfflineUser() {
         job: currentUser.job || ''
     };
     cache.companyId = currentUser.companyId;
+    cache.companyTimezone = companyTimezone;
+    cache.companyFeatures = companyFeatures;
     const companyName = $('companyNameDisplay')?.innerText;
     if (companyName) cache.companyName = companyName;
     writeOfflineCache(currentUser.id, cache);
@@ -1859,6 +1984,7 @@ function restoreOfflineSchedule(userId, requestedWeek, allowLatest = false) {
         )
     }));
     lastOfflineScheduleAt = snapshot.savedAt || null;
+    offlineScheduleAvailable = true;
     return true;
 }
 function isNetworkUnavailable(error) {
@@ -1867,14 +1993,20 @@ function isNetworkUnavailable(error) {
     return /failed to fetch|fetch failed|network|offline|connection|connect|load failed/i.test(message);
 }
 function showOfflineSchedule(message = '') {
-    const hadPendingChanges = pendingWeeks.size > 0;
-    pendingWeeks.clear();
+    restorePendingScheduleDrafts(currentUser?.id);
     offlineScheduleMode = true;
     $('appContainer').classList.add('offline-schedule-mode');
     $('offlineScheduleBanner').classList.remove('hidden');
-    const savedTime = lastOfflineScheduleAt ? new Date(lastOfflineScheduleAt).toLocaleString() : 'unknown time';
-    const unsavedNote = hadPendingChanges ? ' Unsaved schedule edits were discarded.' : '';
-    $('offlineScheduleBanner').innerText = (message || `Offline — showing the last saved schedule (${savedTime}). Schedule changes are disabled.`) + unsavedNote;
+    const savedTime = lastOfflineScheduleAt
+        ? new Date(lastOfflineScheduleAt).toLocaleString('en-US', { timeZone: companyTimezone })
+        : 'unknown time';
+    const draftNote = pendingWeeks.size
+        ? ' Saved draft changes are preserved; reconnect to review and publish them.'
+        : '';
+    const editNote = canEditSchedule()
+        ? ' You can continue making local draft edits while offline.'
+        : ' Schedule changes are disabled without a saved schedule.';
+    $('offlineScheduleBanner').innerText = (message || `Offline — showing the last saved schedule (${savedTime}).`) + draftNote + editNote;
     $('loginScreen').classList.add('hidden');
     $('appContainer').style.display = 'block';
     $('userNameDisplay').innerText = currentUser?.name || '—';
@@ -1887,6 +2019,7 @@ function showOfflineSchedule(message = '') {
 }
 function clearOfflineScheduleMode() {
     offlineScheduleMode = false;
+    offlineScheduleAvailable = false;
     $('appContainer').classList.remove('offline-schedule-mode');
     $('offlineScheduleBanner').classList.add('hidden');
     if (currentUser) $('passkeyRegisterBtn').style.display = 'inline-flex';
@@ -1916,6 +2049,10 @@ function formatTime(s) {
     return `${h % 12 || 12}:${String(m).padStart(2,'0')} ${h >= 12 ? 'PM' : 'AM'}`;
 }
 function getDayDateFromWeek(i) { return addDays(weekStartDate, i); }
+function canEditSchedule() {
+    return !!currentUser && ['manager', 'assistant'].includes(currentUser.role) &&
+        (!offlineScheduleMode || (offlineScheduleAvailable && isFeatureEnabled('offline_edits')));
+}
 function isManagerOrAssistant() { return !offlineScheduleMode && currentUser && (currentUser.role === 'manager' || currentUser.role === 'assistant'); }
 function isManager() { return !offlineScheduleMode && currentUser && currentUser.role === 'manager'; }
 const loginMsg = t => { $('loginMsg').innerText = t || ''; };
@@ -1958,6 +2095,7 @@ async function api(body) {
 }
 
 async function sendWebPushNotification(body) {
+    if (!isFeatureEnabled('web_push_notifications')) return null;
     try {
         const { data, error } = await sb.functions.invoke('web-push', { body });
         if (error) {
@@ -2095,6 +2233,12 @@ async function handleSignedIn(session) {
         types: Array.isArray(p.types) && p.types.length ? p.types : (p.type ? [p.type] : []),
         job: p.job || ''
     };
+    const savedCompanySettings = readOfflineCache(p.id);
+    if (savedCompanySettings?.companyTimezone) updateCompanyTimezone(savedCompanySettings.companyTimezone);
+    companyFeatures = savedCompanySettings?.companyFeatures &&
+        typeof savedCompanySettings.companyFeatures === 'object'
+        ? savedCompanySettings.companyFeatures : {};
+    restorePendingScheduleDrafts(p.id);
     cacheOfflineUser();
     loginMsg('');
     $('loginScreen').classList.add('hidden');
@@ -2111,6 +2255,7 @@ async function handleSignedIn(session) {
         if (comp?.name) $('companyNameDisplay').innerText = comp.name + ' · Staff scheduling';
         cacheOfflineUser();
     }
+    await Promise.all([loadCompanyTimezone(), loadCompanyFeatures()]);
     initApp();
 }
 async function handleAuthChange(event, session) {
@@ -2127,8 +2272,14 @@ async function handleAuthChange(event, session) {
     if (event === 'SIGNED_OUT') {
         unsubscribeFromAnnouncementChanges();
         clearOfflineCache(currentUser?.id);
+        if (currentUser?.id) {
+            try { localStorage.removeItem(pendingDraftKey(currentUser.id)); }
+            catch (error) { console.warn('Could not clear offline schedule drafts:', error); }
+        }
+        pendingWeeks.clear();
         clearOfflineScheduleMode();
         currentUser = null;
+        companyFeatures = {};
         announcements = [];
         showLoginForm();
     }
@@ -2158,6 +2309,7 @@ window.addEventListener('offline', () => {
         showOfflineSchedule();
         return;
     }
+    offlineScheduleAvailable = false;
     employees.forEach(emp => { emp.shifts = Array.from({ length: 7 }, () => []); });
     lastOfflineScheduleAt = null;
     showOfflineSchedule('Offline — no saved schedule is available for this week. Reconnect to load it.');
@@ -2285,6 +2437,7 @@ async function loadWeekShifts() {
             showOfflineSchedule();
             return true;
         }
+        offlineScheduleAvailable = false;
         employees.forEach(emp => { emp.shifts = Array.from({ length: 7 }, () => []); });
         lastOfflineScheduleAt = null;
         $('offlineScheduleBanner').innerText = 'Offline — no saved schedule is available for this week. Reconnect to load it.';
@@ -2302,6 +2455,7 @@ async function loadWeekShifts() {
                 showOfflineSchedule();
                 return false;
             }
+            offlineScheduleAvailable = false;
             employees.forEach(emp => { emp.shifts = Array.from({ length: 7 }, () => []); });
             lastOfflineScheduleAt = null;
             showOfflineSchedule('Offline — no saved schedule is available for this week. Reconnect to load it.');
@@ -2437,8 +2591,56 @@ function populateWeeklyReportTimezones(selectedTimezone = 'America/Denver') {
     });
     select.value = selectedTimezone;
 }
+async function loadCompanyTimezone() {
+    if (!currentUser?.companyId) return;
+    const { data, error } = await sb.rpc('get_company_timezone');
+    if (error) {
+        if (!isNetworkUnavailable(error)) {
+            console.error('Could not load company timezone:', error);
+            showToast('Could not load company timezone; using the saved device value', 'warning');
+        }
+        return;
+    }
+    if (typeof data === 'string') updateCompanyTimezone(data);
+}
+async function loadCompanyFeatures() {
+    if (!currentUser?.companyId) return;
+    const { data, error } = await sb.from('company_features')
+        .select('features')
+        .eq('company_id', currentUser.companyId)
+        .maybeSingle();
+    if (error) {
+        if (!isNetworkUnavailable(error)) {
+            console.error('Could not load company feature settings:', error);
+            showToast('Could not load feature settings; using enabled defaults', 'warning');
+        }
+        return;
+    }
+    companyFeatures = data?.features && typeof data.features === 'object' && !Array.isArray(data.features)
+        ? data.features : {};
+    cacheOfflineUser();
+}
+async function saveCompanyFeatures() {
+    if (!isManagerOrAssistant() || !currentUser?.companyId) {
+        return showToast('Only company managers can change feature settings', 'denied');
+    }
+    const features = { ...companyFeatures };
+    document.querySelectorAll('[data-company-feature]').forEach(input => {
+        features[input.dataset.companyFeature] = input.checked;
+    });
+    const { error } = await sb.from('company_features').upsert({
+        company_id: currentUser.companyId,
+        features,
+        updated_at: new Date().toISOString()
+    }, { onConflict: 'company_id' });
+    if (error) return showToast('Could not save company features: ' + error.message, 'denied');
+    companyFeatures = features;
+    cacheOfflineUser();
+    applyRoleUI();
+    showToast('Company feature settings saved', 'success');
+}
 async function loadWeeklyReportSettings() {
-    if (!isManagerOrAssistant() || !currentUser?.companyId) return;
+    if (!isManagerOrAssistant() || !currentUser?.companyId || !isFeatureEnabled('weekly_reports')) return;
     const { data, error } = await sb.from('weekly_report_settings')
         .select('timezone, frequency')
         .eq('company_id', currentUser.companyId)
@@ -2449,6 +2651,7 @@ async function loadWeeklyReportSettings() {
 }
 async function saveWeeklyReportSettings() {
     if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can change report settings', 'denied');
+    if (!isFeatureEnabled('weekly_reports')) return showToast('Weekly reports are disabled for this company', 'denied');
     if (!currentUser?.companyId) return showToast('Your account is not linked to a company', 'denied');
     const timezone = $('weeklyReportTimezoneSelect').value;
     const frequency = $('weeklyReportFrequencySelect').value;
@@ -2467,6 +2670,13 @@ async function saveWeeklyReportSettings() {
         updated_at: new Date().toISOString()
     }, { onConflict: 'company_id' });
     if (error) return showToast('Could not save report settings: ' + error.message, 'denied');
+    const timezoneChanged = updateCompanyTimezone(timezone);
+    if (timezoneChanged) {
+        await loadWeekShifts();
+        if (currentUser.role === 'employee') await loadTodayShift();
+        renderCalendar();
+        renderSchedule();
+    }
     showToast('Report schedule saved', 'success');
 }
 function renderAnnouncementManagementList() {
@@ -2811,16 +3021,36 @@ function refreshShiftEditorConflict() {
 /* ---------------- ROLE UI ---------------- */
 function applyRoleUI() {
     const m = isManagerOrAssistant();
-    $('managerTools').style.display = m ? 'flex' : 'none';
-    $('dailyTotalsRow').style.display = m ? 'flex' : 'none';
-    $('employeeLockNote').style.display = m ? 'none' : 'inline';
-    $('todayCard').classList.toggle('hidden', m);
-    $('tomorrowCard').classList.toggle('hidden', m);
+    const scheduleManager = canEditSchedule();
+    const managerRole = ['manager', 'assistant'].includes(currentUser?.role);
+    $('managerTools').style.display = scheduleManager ? 'flex' : 'none';
+    $('copyNextWeekBtn').style.display = m ? 'inline-flex' : 'none';
+    $('dailyTotalsRow').style.display = scheduleManager ? 'flex' : 'none';
+    $('employeeLockNote').style.display = scheduleManager ? 'none' : 'inline';
+    $('todayCard').classList.toggle('hidden', managerRole);
+    $('tomorrowCard').classList.toggle('hidden', managerRole);
     $('employeeTimeoffBar').classList.remove('hidden');
-    if ($('requestTimeOffBtn'))        $('requestTimeOffBtn').style.display = 'inline-flex';
-    if ($('requestUnavailabilityBtn')) $('requestUnavailabilityBtn').style.display = 'inline-flex';
+    const timeoffEnabled = isFeatureEnabled('time_off_requests');
+    $('employeeTimeoffBar').classList.toggle('hidden', !timeoffEnabled);
+    if ($('requestTimeOffBtn'))        $('requestTimeOffBtn').style.display = timeoffEnabled ? 'inline-flex' : 'none';
+    if ($('requestUnavailabilityBtn')) $('requestUnavailabilityBtn').style.display = timeoffEnabled ? 'inline-flex' : 'none';
     $('managerPanelGrid').classList.toggle('hidden', !m);
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
+    $('managerTimeoffPanel').style.display = m && timeoffEnabled ? '' : 'none';
+    $('myTimeoffPanel').classList.toggle('hidden', currentUser?.role !== 'employee' || !timeoffEnabled);
+    $('weeklyReportSettingsCard').style.display = m && isFeatureEnabled('weekly_reports') ? '' : 'none';
+    $('companyFeatureSettingsCard').style.display = m ? '' : 'none';
+    document.querySelectorAll('[data-company-feature]').forEach(input => {
+        input.checked = isFeatureEnabled(input.dataset.companyFeature);
+    });
+    $('manualNotifyBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
+    $('manualSmsBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
+    const hideMobileDayView = !isFeatureEnabled('mobile_day_view') &&
+        window.matchMedia('(max-width: 600px)').matches;
+    $('scheduleViewSelect').style.display = '';
+    $('scheduleViewSelect').querySelector('option[value="day"]').hidden = hideMobileDayView;
+    if (hideMobileDayView) $('scheduleViewSelect').value = 'week';
+    $('manageDailySectionsBtn').style.display = m && isFeatureEnabled('daily_server_sections') ? '' : 'none';
     const settingsBtn = $('staffingSettingsBtn');
     if (settingsBtn) settingsBtn.style.display = isManager() ? 'inline-flex' : 'none';
     const timeoffNoticeBtn = $('timeoffNoticeSettingsBtn');
@@ -2828,13 +3058,12 @@ function applyRoleUI() {
     const lunchBtn = $('lunchSettingsBtn');
     if (lunchBtn) lunchBtn.style.display = isManager() ? 'inline-flex' : 'none';
     const printBtn = $('printScheduleBtn');
-    if (printBtn) printBtn.style.display = m ? 'inline-flex' : 'none';
-    const myTimeoffPanel = $('myTimeoffPanel');
-    if (myTimeoffPanel) myTimeoffPanel.classList.toggle('hidden', currentUser?.role !== 'employee');
+    if (printBtn) printBtn.style.display = scheduleManager ? 'inline-flex' : 'none';
     renderTimeoffRequestsPanel();
     renderMyTimeoffRequests();
     renderEmployeeRolesPanel();
     renderAnnouncements();
+    applyScheduleView();
 }
 
 /* ---------------- EVENT RECURRENCE ---------------- */
@@ -3157,6 +3386,7 @@ function renderDailySectionManager() {
 }
 function openDailySectionManager() {
     if (!isManager()) return showToast('Only managers can manage daily server sections', 'denied');
+    if (!isFeatureEnabled('daily_server_sections')) return showToast('Daily server sections are disabled for this company', 'denied');
     dailySectionDraft = dailySections.map(section => ({
         id: section.id || null,
         key: section.key,
@@ -3207,6 +3437,7 @@ function createDailySectionKey(label) {
 }
 async function saveDailySectionDefinitions() {
     if (!isManager()) return showToast('Only managers can manage daily server sections', 'denied');
+    if (!isFeatureEnabled('daily_server_sections')) return showToast('Daily server sections are disabled for this company', 'denied');
     const editors = Array.from($('dailySectionManageList').querySelectorAll('[data-section-index]'));
     const proposed = [];
     const seenKeys = new Set();
@@ -3294,7 +3525,7 @@ async function preloadDailyServerForMonth(year, month) {
 }
 function openDailyServerPopup(dateStr) {
     if (!isManagerOrAssistant()) return;
-    $('manageDailySectionsBtn').style.display = isManager() ? 'inline-flex' : 'none';
+    $('manageDailySectionsBtn').style.display = isManager() && isFeatureEnabled('daily_server_sections') ? 'inline-flex' : 'none';
     currentDailyDate = dateStr;
     const dateObj = parseYmd(dateStr);
     const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
@@ -3427,7 +3658,7 @@ function getEffectiveShifts(emp, dayIdx) {
 }
 function renderGroupTable(tbody, group, groupKey) {
     tbody.innerHTML = '';
-    const isMgr = isManagerOrAssistant(), key = weekKey(weekStartDate), hasPending = pendingWeeks.has(key);
+    const isMgr = canEditSchedule(), key = weekKey(weekStartDate), hasPending = pendingWeeks.has(key);
     group.forEach((emp, empRowIndex) => {
         const tr = document.createElement('tr');
         let total = 0;
@@ -3558,7 +3789,7 @@ function handleScheduleGridKeydown(event) {
 
     if (event.key !== 'Delete') return;
     event.preventDefault();
-    if (!isManagerOrAssistant()) {
+    if (!canEditSchedule()) {
         showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can remove shifts');
         return;
     }
@@ -3598,7 +3829,7 @@ function attachDragHandlers(block) {
         dragPayload = null;
     });
     block.addEventListener('dblclick', e => {
-        if (!isManagerOrAssistant()) return;
+        if (!canEditSchedule()) return;
         e.stopPropagation();
         if (!confirm('Duplicate this shift? Click OK, then click the target cell.')) return;
         block.classList.add('dup-mode');
@@ -3652,15 +3883,19 @@ function attachDropTarget(td) {
 function ensurePendingWeek() {
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) {
-        const shifts = {};
-        employees.forEach(e => { shifts[e.id] = e.shifts.map(day => day.map(s => ({ ...s }))); });
-        pendingWeeks.set(key, { shifts });
+        const shifts = {}, base = {};
+        employees.forEach(e => {
+            shifts[e.id] = e.shifts.map(day => day.map(s => ({ ...s })));
+            base[e.id] = e.shifts.map(day => day.map(s => ({ ...s })));
+        });
+        pendingWeeks.set(key, { shifts, base });
     }
     return pendingWeeks.get(key);
 }
 function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
-    if (!isManagerOrAssistant()) return;
+    if (!canEditSchedule()) return;
     const pw = ensurePendingWeek();
+    if (offlineScheduleMode) pw.offlineEdited = true;
     const src = (pw.shifts[srcEmpId]?.[srcDay] || [])[srcIdx];
     if (!src) return;
     pw.shifts[dstEmpId][dstDay] = [...(pw.shifts[dstEmpId][dstDay] || []), { ...src, id: null }];
@@ -3671,9 +3906,10 @@ function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
     else showToast('Shift duplicated (pending) — approve to publish');
 }
 function moveShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
-    if (!isManagerOrAssistant()) return;
+    if (!canEditSchedule()) return;
     if (srcEmpId === dstEmpId && srcDay === dstDay) return;
     const pw = ensurePendingWeek();
+    if (offlineScheduleMode) pw.offlineEdited = true;
     const arr = pw.shifts[srcEmpId][srcDay] || [];
     const [moved] = arr.splice(srcIdx, 1);
     if (!moved) return;
@@ -3715,9 +3951,16 @@ function renderSchedule() {
     renderGroupTable($('bohShiftsTableBody'), boh, 'boh');
     renderTotalsRow(foh, 'fohTotalsRow', 'foh');
     renderTotalsRow(boh, 'bohTotalsRow', 'boh');
-    $('draftBanner').classList.toggle('hidden', !(isManagerOrAssistant() && pendingWeeks.has(weekKey(weekStartDate))));
+    const activeDraft = pendingWeeks.get(weekKey(weekStartDate));
+    $('draftBanner').classList.toggle('hidden', !(canEditSchedule() && activeDraft));
+    $('draftNoticeText').innerText = activeDraft?.offlineEdited
+        ? 'Offline draft restored — review for changes made by others before approving.'
+        : 'Pending changes — approve to publish to everyone.';
+    $('approveDraftBtn').disabled = offlineScheduleMode;
+    $('approveDraftBtn').title = offlineScheduleMode ? 'Reconnect to review and publish this draft' : '';
     applyScheduleView();
     updateTodayCard();
+    persistPendingScheduleDrafts();
 }
 let scheduleViewBeforePrint = null;
 window.addEventListener('beforeprint', () => {
@@ -3740,6 +3983,8 @@ function applyScheduleView() {
     const select = $('scheduleViewSelect');
     const schedule = document.querySelector('.schedule-section');
     if (!select || !schedule) return;
+    if (!isFeatureEnabled('mobile_day_view') &&
+        window.matchMedia('(max-width: 600px)').matches) select.value = 'week';
     const dayViewActive = select.value === 'day';
     if (!dayViewActive && select.value !== 'week') {
         select.value = 'week';
@@ -3758,7 +4003,7 @@ function applyScheduleView() {
 function initializeScheduleView() {
     const isPhone = window.matchMedia('(max-width: 600px)').matches ||
         /iPhone|iPod|Android.*Mobile/i.test(navigator.userAgent);
-    $('scheduleViewSelect').value = isPhone ? 'day' : 'week';
+    $('scheduleViewSelect').value = isPhone && isFeatureEnabled('mobile_day_view') ? 'day' : 'week';
     applyScheduleView();
 }
 function updateTodayCard() {
@@ -3790,7 +4035,7 @@ function updateTodayCard() {
     }
 }
 function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
-    if (!isManagerOrAssistant()) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts');
+    if (!canEditSchedule()) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts');
     editingEmpId = empId; editingDayIdx = dayIdx; editingShiftRowId = shiftIdx; editingGroupKey = groupKey || 'foh';
     const emp = employees.find(e => e.id === empId);
     const shifts = getEffectiveShifts(emp, dayIdx);
@@ -3854,6 +4099,7 @@ function closeShiftEditor() {
 }
 function stageShiftChange(empId, dayIdx, shiftIdx, newShift) {
     const pw = ensurePendingWeek();
+    if (offlineScheduleMode) pw.offlineEdited = true;
     const arr = pw.shifts[empId][dayIdx] || (pw.shifts[empId][dayIdx] = []);
     if (shiftIdx === null || shiftIdx === undefined) arr.push(newShift);
     else if (newShift === null) arr.splice(shiftIdx, 1);
@@ -3861,6 +4107,7 @@ function stageShiftChange(empId, dayIdx, shiftIdx, newShift) {
     pw.shifts[empId][dayIdx] = arr.sort((a,b) => a.start.localeCompare(b.start));
 }
 function saveShift() {
+    if (!canEditSchedule()) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts');
     if (!editingEmpId || editingDayIdx === null) return;
     const start = $('shiftStart').value, end = $('shiftEnd').value;
     if (!start || !end) return showToast('Please enter both start and end times');
@@ -3876,13 +4123,14 @@ function saveShift() {
     showToast('Shift change staged — approve all changes to publish');
 }
 function stageShiftRemoval(empId, dayIdx, shiftIdx) {
-    if (!isManagerOrAssistant()) return false;
+    if (!canEditSchedule()) return false;
     const emp = employees.find(employee => employee.id === empId);
     if (!emp || !getEffectiveShifts(emp, dayIdx)[shiftIdx]) return false;
     stageShiftChange(empId, dayIdx, shiftIdx, null);
     return true;
 }
 function deleteShift() {
+    if (!canEditSchedule()) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts');
     if (!editingEmpId || editingDayIdx === null || editingShiftRowId === null) return;
     if (!stageShiftRemoval(editingEmpId, editingDayIdx, editingShiftRowId)) return;
     closeShiftEditor(); renderSchedule(); showToast('Shift removal staged — approve all changes to publish');
@@ -4191,7 +4439,18 @@ async function saveLunchSettings() {
 async function approveAllChanges() {
     if (!isManagerOrAssistant()) return;
     const key = weekKey(weekStartDate); if (!pendingWeeks.has(key)) return;
-    const shortfalls = findCoverageShortfalls();
+    const pending = pendingWeeks.get(key);
+    if (pending.offlineEdited) {
+        const refreshed = await loadWeekShifts();
+        if (!refreshed || offlineScheduleMode) {
+            return showToast('Could not refresh the published schedule. Reconnect before publishing this draft.', 'warning');
+        }
+        const externalChanges = countScheduleSnapshotChanges(pending.base, employees);
+        if (externalChanges && !confirm(
+            `The published schedule changed by ${externalChanges} shift(s) while this draft was offline. Publishing will replace those changes too. Continue?`
+        )) return;
+    }
+    const shortfalls = isFeatureEnabled('coverage_suggestions') ? findCoverageShortfalls() : [];
     if (shortfalls.length) {
         openCoveragePopup(shortfalls, () => { closeCoveragePopup(); doPublishWeek(); });
         return;
@@ -4370,29 +4629,106 @@ async function doPublishWeek() {
         showToast('Schedule published — no individual shifts changed, so no emails were sent.', 'success');
     }
 }
+function countPendingWeekChanges(key) {
+    const pending = pendingWeeks.get(key);
+    if (!pending) return 0;
+    const originalById = new Map(), pendingById = new Map();
+    const originalLoose = new Map(), pendingLoose = new Map();
+    const collect = (target, empId, dayIdx, shift) => {
+        const signature = `${empId}:${dayIdx}:${shift.start}|${shift.end}|${shift.position || ''}`;
+        if (shift.id !== null && shift.id !== undefined) {
+            target.byId.set(String(shift.id), signature);
+        } else {
+            target.loose.set(signature, (target.loose.get(signature) || 0) + 1);
+        }
+    };
+    const original = { byId: originalById, loose: originalLoose };
+    const draft = { byId: pendingById, loose: pendingLoose };
+    employees.forEach(emp => {
+        const baseline = pending.base?.[emp.id] || emp.shifts || [];
+        baseline.forEach((day, dayIdx) =>
+            (day || []).forEach(shift => collect(original, emp.id, dayIdx, shift))
+        );
+        (pending.shifts[emp.id] || []).forEach((day, dayIdx) =>
+            (day || []).forEach(shift => collect(draft, emp.id, dayIdx, shift))
+        );
+    });
+
+    let changes = 0;
+    originalById.forEach((signature, id) => {
+        if (!pendingById.has(id) || pendingById.get(id) !== signature) changes++;
+    });
+    pendingById.forEach((signature, id) => {
+        if (!originalById.has(id)) changes++;
+    });
+    const looseSignatures = new Set([...originalLoose.keys(), ...pendingLoose.keys()]);
+    looseSignatures.forEach(signature => {
+        changes += Math.abs((originalLoose.get(signature) || 0) - (pendingLoose.get(signature) || 0));
+    });
+    return changes;
+}
+function countScheduleSnapshotChanges(baseline, currentEmployees) {
+    const oldById = new Map(), currentById = new Map();
+    const oldLoose = new Map(), currentLoose = new Map();
+    const collect = (byId, loose, empId, dayIdx, shift) => {
+        const signature = `${empId}:${dayIdx}:${shift.start}|${shift.end}|${shift.position || ''}`;
+        if (shift.id !== null && shift.id !== undefined) byId.set(String(shift.id), signature);
+        else loose.set(signature, (loose.get(signature) || 0) + 1);
+    };
+    const currentByEmployee = new Map(currentEmployees.map(emp => [emp.id, emp.shifts || []]));
+    const employeeIds = new Set([
+        ...Object.keys(baseline || {}),
+        ...currentByEmployee.keys()
+    ]);
+    employeeIds.forEach(empId => {
+        const oldDays = baseline?.[empId] || [];
+        const currentDays = currentByEmployee.get(empId) || [];
+        oldDays.forEach((day, dayIdx) => (day || []).forEach(shift =>
+            collect(oldById, oldLoose, empId, dayIdx, shift)
+        ));
+        currentDays.forEach((day, dayIdx) => (day || []).forEach(shift =>
+            collect(currentById, currentLoose, empId, dayIdx, shift)
+        ));
+    });
+    let changes = 0;
+    oldById.forEach((signature, id) => {
+        if (!currentById.has(id) || currentById.get(id) !== signature) changes++;
+    });
+    currentById.forEach((signature, id) => {
+        if (!oldById.has(id)) changes++;
+    });
+    new Set([...oldLoose.keys(), ...currentLoose.keys()]).forEach(signature => {
+        changes += Math.abs((oldLoose.get(signature) || 0) - (currentLoose.get(signature) || 0));
+    });
+    return changes;
+}
 function discardAllChanges() {
-    if (!isManagerOrAssistant()) return;
+    if (!canEditSchedule()) return;
     const key = weekKey(weekStartDate);
+    const changeCount = countPendingWeekChanges(key);
+    if (changeCount > 5 && !confirm(`Discard ${changeCount} pending schedule changes? This cannot be undone.`)) return;
     pendingWeeks.delete(key);
     renderSchedule();
     showToast('Pending changes discarded');
 }
 async function copyToNextWeek() {
     if (!isManagerOrAssistant()) return showToast('Only managers can copy schedules');
-    const next = addDays(weekStartDate, 7), shifts = {};
+    const next = addDays(weekStartDate, 7), shifts = {}, base = {};
     employees.forEach(emp => {
         shifts[emp.id] = [];
+        base[emp.id] = Array.from({ length: 7 }, () => []);
         for (let d = 0; d < 7; d++) shifts[emp.id].push(getEffectiveShifts(emp, d).map(s => ({ ...s })));
     });
     weekStartDate = next;
     await loadWeekShifts();
-    pendingWeeks.set(weekKey(next), { shifts });
+    pendingWeeks.set(weekKey(next), { shifts, base });
     renderSchedule(); showToast('Schedule copied to next week as pending. Approve to publish.');
 }
 async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
 /* ---------------- TIME OFF ---------------- */
 function openTimeoffPopup() {
+    if (!isFeatureEnabled('time_off_requests')) return showToast('Time-off requests are disabled for this company', 'denied');
     const s = ymd(addDays(today, 7));
     $('timeoffStartInput').value = s; $('timeoffEndInput').value = s; $('timeoffReasonInput').value = '';
     checkTimeoffWarning();
@@ -4412,6 +4748,7 @@ function checkTimeoffWarning() {
 }
 let timeoffSubmitting = false;
 async function submitTimeoff() {
+    if (!isFeatureEnabled('time_off_requests')) return showToast('Time-off requests are disabled for this company', 'denied');
     if (timeoffSubmitting) return;
     if (!currentUser) return;
     const a = $('timeoffStartInput').value, b = $('timeoffEndInput').value;
@@ -4506,6 +4843,7 @@ let pendingDenyTimeoffId = null;
 
 function openDenyTimeoffPopup(id) {
     if (!isManagerOrAssistant()) return showToast('Only managers can deny time off', 'denied');
+    if (!isFeatureEnabled('time_off_requests')) return showToast('Time-off requests are disabled for this company', 'denied');
     const req = timeoffRequests.find(r => r.id === id);
     if (!req) return;
     pendingDenyTimeoffId = id;
@@ -4527,6 +4865,7 @@ function closeDenyTimeoffPopup() {
 async function confirmDenyTimeoff() {
     if (!pendingDenyTimeoffId) return;
     if (!isManagerOrAssistant()) return showToast('Only managers can deny time off', 'denied');
+    if (!isFeatureEnabled('time_off_requests')) return showToast('Time-off requests are disabled for this company', 'denied');
     const req = timeoffRequests.find(r => r.id === pendingDenyTimeoffId);
     if (!req) return closeDenyTimeoffPopup();
     const sel = $('denyReasonSelect').value;
@@ -4564,6 +4903,8 @@ async function confirmDenyTimeoff() {
 }
 
 window.decideTimeoff = async function (id, status) {
+    if (!isManagerOrAssistant()) return showToast('Only managers can update time-off requests', 'denied');
+    if (!isFeatureEnabled('time_off_requests')) return showToast('Time-off requests are disabled for this company', 'denied');
     if (status === 'denied') {
         openDenyTimeoffPopup(id);
         return;
@@ -4603,7 +4944,7 @@ function renderEmployeeRolesPanel() {
     const el = $('employeeRolesList');
     if (!el) return;
     if (!employees.length) {
-        el.innerHTML = '<div class="empty-state"><i class="fas fa-users"></i> No employees loaded</div>';
+        el.innerHTML = '<div class="empty-state"><i class="fas fa-users"></i> No employees loaded<br><button class="btn-small btn-invite" type="button" onclick="focusInviteForm()" style="margin-top:10px;"><i class="fas fa-user-plus"></i> Invite your first employee</button></div>';
         return;
     }
     const list = [...employees].sort((a, b) => a.name.localeCompare(b.name));
@@ -4865,6 +5206,11 @@ function closeDeletedUsersPopup() {
     $('popupOverlay').classList.remove('active');
     $('deletedUsersPopup').classList.remove('active');
 }
+function focusInviteForm() {
+    const input = $('inviteFirstNameInput');
+    input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    input.focus({ preventScroll: true });
+}
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
     const firstName = $('inviteFirstNameInput').value.trim();
@@ -4900,6 +5246,7 @@ async function sendInvite() {
 }
 function openBroadcastPopup(prefill) {
     if (!isManagerOrAssistant()) return showToast('Only managers can send messages');
+    if (!isFeatureEnabled('team_broadcasts')) return showToast('Team broadcasts are disabled for this company', 'denied');
     $('broadcastTitle').innerText = prefill?.title || 'Send message';
     $('broadcastEmailChk').checked = prefill?.email !== false;
     $('broadcastSmsChk').checked = !!prefill?.sms;
@@ -4914,14 +5261,65 @@ function closeBroadcastPopup() {
     $('broadcastPopup').classList.remove('active');
 }
 async function sendBroadcast() {
+    if (!isManagerOrAssistant()) return showToast('Only managers can send messages', 'denied');
+    if (!isFeatureEnabled('team_broadcasts')) return showToast('Team broadcasts are disabled for this company', 'denied');
     const email = $('broadcastEmailChk').checked;
     const sms = $('broadcastSmsChk').checked;
     const subject = $('broadcastSubject').value.trim();
     const message = $('broadcastMessage').value.trim();
     if (!email && !sms) return showToast('Pick at least one channel (email or text)', 'denied');
     if (!message) return showToast('Please type a message', 'denied');
-    closeBroadcastPopup();
-    await broadcastNotify({ email, sms, subject, message });
+    if (broadcastInProgress) return;
+
+    const cooldownKey = `arveit-broadcast-cooldown:${currentUser?.companyId || currentUser?.id || 'unknown'}`;
+    let lastSentAt = 0;
+    try {
+        lastSentAt = Number(localStorage.getItem(cooldownKey) || 0);
+    } catch (error) {
+        console.warn('Could not read local broadcast cooldown:', error);
+    }
+    const remaining = lastSentAt + BROADCAST_COOLDOWN_MS - Date.now();
+    if (remaining > 0) {
+        return showToast(`Please wait ${Math.ceil(remaining / 1000)} seconds before sending another team broadcast`, 'denied');
+    }
+
+    const btn = $('sendBroadcastBtn');
+    broadcastInProgress = true;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending…';
+    try {
+        const result = await api({ action: 'broadcast', email, sms, subject, message });
+        if (!result?.ok) return;
+        if (result.cooldownApplied) {
+            try {
+                localStorage.setItem(cooldownKey, String(Date.now()));
+            } catch (error) {
+                console.warn('Could not save local broadcast cooldown:', error);
+            }
+        }
+        closeBroadcastPopup();
+        const sentChannels = [];
+        if (result.sent?.email) sentChannels.push('email');
+        if (result.sent?.sms) sentChannels.push('SMS');
+        if (result.cooldownApplied && sentChannels.length) {
+            $('notifText').innerText = message;
+            showToast(`Sent via ${sentChannels.join(' and ')}`);
+        } else if (result.cooldownApplied) {
+            showToast('No email or phone contacts were available; web push was attempted', 'warning');
+        } else {
+            showToast('No team members to notify');
+        }
+        await sendWebPushNotification({
+            action: 'send',
+            allCompany: true,
+            title: subject || 'Arveit Schedules update',
+            message
+        });
+    } finally {
+        broadcastInProgress = false;
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send';
+    }
 }
 function pushKeyToBytes(base64Url) {
     const padding = '='.repeat((4 - base64Url.length % 4) % 4);
@@ -5131,7 +5529,7 @@ async function initApp() {
     await Promise.all([
         loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(),
         loadTimeoffNoticeSettings(),
-        isManagerOrAssistant() ? loadWeeklyReportSettings() : Promise.resolve(),
+        isManagerOrAssistant() && isFeatureEnabled('weekly_reports') ? loadWeeklyReportSettings() : Promise.resolve(),
         currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
     ]);
     if (offlineScheduleMode) return;
