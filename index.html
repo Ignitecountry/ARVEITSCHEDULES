@@ -1198,20 +1198,6 @@ td.shift-cell.unavail-conflict-hover {
             <button class="btn-small btn-outline" id="saveWeeklyReportSettingsBtn" type="button">Save report settings</button>
         </div>
 
-        <div class="panel-card" id="companyFeatureSettingsCard">
-            <div class="panel-header"><h3><i class="fas fa-toggle-on"></i> Company features</h3></div>
-            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Choose which features are available to your company.</p>
-            <label><input type="checkbox" data-company-feature="mobile_day_view"> Mobile day view</label>
-            <label><input type="checkbox" data-company-feature="weekly_reports"> Weekly manager reports</label>
-            <label><input type="checkbox" data-company-feature="team_broadcasts"> Team email and text broadcasts</label>
-            <label><input type="checkbox" data-company-feature="offline_edits"> Offline schedule drafts</label>
-            <label><input type="checkbox" data-company-feature="time_off_requests"> Time-off requests</label>
-            <label><input type="checkbox" data-company-feature="daily_server_sections"> Daily server sections</label>
-            <label><input type="checkbox" data-company-feature="coverage_suggestions"> Coverage suggestions</label>
-            <label><input type="checkbox" data-company-feature="web_push_notifications"> Web push notifications</label>
-            <button class="btn-small btn-outline" id="saveCompanyFeaturesBtn" type="button">Save feature settings</button>
-        </div>
-
       <div class="panel-card" style="grid-column:1 / -1;">
     <div class="panel-header">
         <h3><i class="fas fa-users-cog"></i> Employee roles &amp; contact</h3>
@@ -2620,25 +2606,6 @@ async function loadCompanyFeatures() {
         ? data.features : {};
     cacheOfflineUser();
 }
-async function saveCompanyFeatures() {
-    if (!isManagerOrAssistant() || !currentUser?.companyId) {
-        return showToast('Only company managers can change feature settings', 'denied');
-    }
-    const features = { ...companyFeatures };
-    document.querySelectorAll('[data-company-feature]').forEach(input => {
-        features[input.dataset.companyFeature] = input.checked;
-    });
-    const { error } = await sb.from('company_features').upsert({
-        company_id: currentUser.companyId,
-        features,
-        updated_at: new Date().toISOString()
-    }, { onConflict: 'company_id' });
-    if (error) return showToast('Could not save company features: ' + error.message, 'denied');
-    companyFeatures = features;
-    cacheOfflineUser();
-    applyRoleUI();
-    showToast('Company feature settings saved', 'success');
-}
 async function loadWeeklyReportSettings() {
     if (!isManagerOrAssistant() || !currentUser?.companyId || !isFeatureEnabled('weekly_reports')) return;
     const { data, error } = await sb.from('weekly_report_settings')
@@ -3039,10 +3006,6 @@ function applyRoleUI() {
     $('managerTimeoffPanel').style.display = m && timeoffEnabled ? '' : 'none';
     $('myTimeoffPanel').classList.toggle('hidden', currentUser?.role !== 'employee' || !timeoffEnabled);
     $('weeklyReportSettingsCard').style.display = m && isFeatureEnabled('weekly_reports') ? '' : 'none';
-    $('companyFeatureSettingsCard').style.display = m ? '' : 'none';
-    document.querySelectorAll('[data-company-feature]').forEach(input => {
-        input.checked = isFeatureEnabled(input.dataset.companyFeature);
-    });
     $('manualNotifyBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
     $('manualSmsBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
     const hideMobileDayView = !isFeatureEnabled('mobile_day_view') &&
