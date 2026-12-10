@@ -208,11 +208,15 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .shift-stack { display:flex; flex-direction:column; gap:3px; min-width:0; }
 .shift-block .lunch-icon { position:absolute; top:2px; right:4px; font-size:.55rem; color:#8a6c1e; }
 .shift-block { user-select:none; }
-.shift-block.paintable { touch-action:none; }
-.shift-block.selected { outline:2px solid #2a6b55; outline-offset:1px; }
-.shift-block.painting-source { opacity:.55; }
+.shift-block.dragging { opacity:.4; transform:scale(.96); }
+.shift-block.drop-target { outline:2px dashed #d4a74c; outline-offset:1px; background:#fdf6e3; }
 .shift-block.dup-mode { box-shadow:0 0 0 2px #2a6b55 inset; }
 td.shift-cell.drop-hover { background:#fdf6e3 !important; }
+td.shift-cell.unavail-conflict-hover {
+    background:#f8dede !important;
+    outline:2px dashed #e6a5a5;
+    outline-offset:-2px;
+}
 
 #shiftListEditor { background:#f4f9f6; border:1px solid #d0e2d9; border-radius:12px; padding:8px 10px; margin-bottom:12px; }
 #shiftListEditor h4 { font-size:.8rem; color:#1e4a3b; margin-bottom:6px; }
@@ -1052,7 +1056,7 @@ td.shift-cell.drop-hover { background:#fdf6e3 !important; }
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
-            <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Tap to edit · drag to paint · Alt/Ctrl-click shifts to cycle templates · Ctrl+Z to undo</span>
+            <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Tap a shift to edit · drag to move · Alt+drag to duplicate</span>
         </div>
     </div>
 
@@ -1631,10 +1635,6 @@ const today = new Date(now0.getFullYear(), now0.getMonth(), now0.getDate());
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
 let weekStartDate = mondayOf(today);
 const pendingWeeks = new Map();
-const scheduleUndoStacks = new Map();
-const selectedShiftKeys = new Set();
-let paintGesture = null;
-let suppressNextShiftClick = false;
 let editingEmpId = null, editingDayIdx = null, editingShiftRowId = null, editingGroupKey = 'foh';
 
 /* ============================================================
@@ -2921,50 +2921,6 @@ function getEffectiveShifts(emp, dayIdx) {
     }
     return emp.shifts[dayIdx] || [];
 }
-function cloneShiftSchedule(shifts) {
-    const copy = {};
-    Object.keys(shifts || {}).forEach(empId => {
-        copy[empId] = (shifts[empId] || []).map(day => (day || []).map(shift => ({ ...shift })));
-    });
-    return copy;
-}
-function recordScheduleUndo(key) {
-    const hadPending = pendingWeeks.has(key);
-    const stack = scheduleUndoStacks.get(key) || [];
-    stack.push({
-        hadPending,
-        shifts: hadPending ? cloneShiftSchedule(pendingWeeks.get(key).shifts) : null
-    });
-    if (stack.length > 50) stack.shift();
-    scheduleUndoStacks.set(key, stack);
-}
-function undoScheduleChange() {
-    const key = weekKey(weekStartDate);
-    const stack = scheduleUndoStacks.get(key);
-    if (!stack || !stack.length) return false;
-    const previous = stack.pop();
-    if (previous.hadPending) pendingWeeks.set(key, { shifts: previous.shifts });
-    else pendingWeeks.delete(key);
-    if (!stack.length) scheduleUndoStacks.delete(key);
-    selectedShiftKeys.clear();
-    renderSchedule();
-    showToast('Last schedule change undone');
-    return true;
-}
-function clearShiftSelection() {
-    selectedShiftKeys.clear();
-    document.querySelectorAll('.shift-block.selected').forEach(block => block.classList.remove('selected'));
-}
-function shiftSelectionKey(empId, dayIdx, shiftIdx) {
-    return JSON.stringify([empId, dayIdx, shiftIdx]);
-}
-document.addEventListener('keydown', e => {
-    if (!e.ctrlKey || e.key.toLowerCase() !== 'z' || !isManagerOrAssistant()) return;
-    const active = document.activeElement;
-    if (active && active.matches('input, textarea, select, [contenteditable="true"]')) return;
-    if ($('shiftEditorPopup').classList.contains('active')) return;
-    if (undoScheduleChange()) e.preventDefault();
-});
 function renderGroupTable(tbody, group, groupKey) {
     tbody.innerHTML = '';
     const isMgr = isManagerOrAssistant(), key = weekKey(weekStartDate), hasPending = pendingWeeks.has(key);
@@ -2999,31 +2955,13 @@ td0.innerHTML = `<div class="employee-cell">
                     const block = document.createElement('div');
                     const orig = origShifts[idx];
                     const isPending = hasPending && !shiftsEqual(shift, orig);
-                    const selectionKey = shiftSelectionKey(emp.id, d, idx);
-                    block.className = 'shift-block' + (isPending ? ' pending' : '') + (selectedShiftKeys.has(selectionKey) ? ' selected' : '');
+                    block.className = 'shift-block' + (isPending ? ' pending' : '');
                     block.dataset.empId = emp.id;
                     block.dataset.dayIdx = d;
                     block.dataset.shiftIdx = idx;
-                    block.draggable = false;
+                    block.draggable = isMgr;
                     block.innerHTML = `<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs</span>`;
-                    block.addEventListener('click', e => {
-                        e.stopPropagation();
-                        if (suppressNextShiftClick) return;
-                        if (!isMgr) return showToast('Only managers can edit shifts');
-                        if (e.altKey || e.ctrlKey || e.metaKey) {
-                            const key = shiftSelectionKey(emp.id, d, idx);
-                            if (selectedShiftKeys.has(key)) {
-                                selectedShiftKeys.delete(key);
-                                block.classList.remove('selected');
-                            } else {
-                                selectedShiftKeys.add(key);
-                                block.classList.add('selected');
-                            }
-                            return;
-                        }
-                        clearShiftSelection();
-                        openShiftEditor(emp.id, d, idx, groupKey);
-                    });
+                    block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast('Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
                     if (isMgr) attachDragHandlers(block);
                     stack.appendChild(block);
                 });
@@ -3036,45 +2974,27 @@ td0.innerHTML = `<div class="employee-cell">
                 block.addEventListener('click', e => { e.stopPropagation(); if (!isMgr) return showToast('Only managers can add shifts'); openShiftEditor(emp.id, d, null, groupKey); });
                 stack.appendChild(block);
             }
+            if (isMgr) attachDropTarget(td);
             td.appendChild(stack);
             tr.appendChild(td);
         }
         tbody.appendChild(tr);
     });
 }
+let dragPayload = null;
 function attachDragHandlers(block) {
-    block.classList.add('paintable');
-    block.addEventListener('pointerdown', e => {
-        if (e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || !isManagerOrAssistant()) return;
-        const empId = block.dataset.empId, dayIdx = +block.dataset.dayIdx, shiftIdx = +block.dataset.shiftIdx;
-        const sourceKey = shiftSelectionKey(empId, dayIdx, shiftIdx);
-        const templateKeys = selectedShiftKeys.has(sourceKey) ? Array.from(selectedShiftKeys) : [sourceKey];
-        const templates = templateKeys.map(key => {
-            const [selectedEmpId, selectedDay, selectedIdx] = JSON.parse(key);
-            const emp = employees.find(item => item.id === selectedEmpId);
-            const shift = emp && getEffectiveShifts(emp, selectedDay)[selectedIdx];
-            return shift ? { ...shift } : null;
-        }).filter(Boolean);
-        const sourceEmp = employees.find(item => item.id === empId);
-        const source = sourceEmp && getEffectiveShifts(sourceEmp, dayIdx)[shiftIdx];
-        if (!source) return;
-        paintGesture = {
-            pointerId: e.pointerId,
-            sourceBlock: block,
-            sourceEmpId: empId,
-            sourceDayIdx: dayIdx,
-            templates: templates.length ? templates : [{ ...source }],
-            startX: e.clientX,
-            startY: e.clientY,
-            lastX: e.clientX,
-            lastY: e.clientY,
-            active: false,
-            recorded: false,
-            visited: new Set([`${empId}:${dayIdx}`]),
-            paintIndex: 0,
-            changed: 0,
-            conflicts: []
-        };
+    block.addEventListener('dragstart', e => {
+        dragPayload = { empId: block.dataset.empId, dayIdx: +block.dataset.dayIdx, shiftIdx: +block.dataset.shiftIdx, duplicate: e.altKey || e.ctrlKey, fromKey: weekKey(weekStartDate) };
+        block.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'copyMove';
+        try { e.dataTransfer.setData('text/plain', 'shift'); } catch(_) {}
+    });
+    block.addEventListener('dragend', () => {
+        block.classList.remove('dragging');
+        document.querySelectorAll('.shift-block.drop-target').forEach(el => el.classList.remove('drop-target'));
+        document.querySelectorAll('td.shift-cell.drop-hover').forEach(el => el.classList.remove('drop-hover'));
+        document.querySelectorAll('td.shift-cell.unavail-conflict-hover').forEach(el => el.classList.remove('unavail-conflict-hover'));
+        dragPayload = null;
     });
     block.addEventListener('dblclick', e => {
         if (!isManagerOrAssistant()) return;
@@ -3091,73 +3011,43 @@ function attachDragHandlers(block) {
         document.addEventListener('click', handler, true);
     });
 }
-function paintIntoCell(td, gesture) {
-    const dstEmpId = td.dataset.empId, dstDayIdx = +td.dataset.dayIdx;
-    const cellKey = `${dstEmpId}:${dstDayIdx}`;
-    if (gesture.visited.has(cellKey)) return;
-    gesture.visited.add(cellKey);
-    if (!gesture.recorded) {
-        recordScheduleUndo(weekKey(weekStartDate));
-        gesture.recorded = true;
-    }
-    const template = gesture.templates[gesture.paintIndex % gesture.templates.length];
-    gesture.paintIndex++;
-    const pw = ensurePendingWeek();
-    pw.shifts[dstEmpId][dstDayIdx] = [...(pw.shifts[dstEmpId][dstDayIdx] || []), { ...template, id: null }];
-    const conflict = getUnavailabilityConflict(dstEmpId, addDays(weekStartDate, dstDayIdx), template.start, template.end);
-    if (conflict) gesture.conflicts.push(conflict);
-    gesture.changed++;
+function attachDropTarget(td) {
+    td.addEventListener('dragover', e => {
+        if (!dragPayload) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = dragPayload.duplicate ? 'copy' : 'move';
+        td.classList.add('drop-hover');
+
+        const dstEmpId = td.dataset.empId;
+        const dstDay   = +td.dataset.dayIdx;
+        const srcEmpId = dragPayload.empId;
+        const srcDay   = dragPayload.dayIdx;
+        const srcIdx   = dragPayload.shiftIdx;
+        const pw = pendingWeeks.get(weekKey(weekStartDate));
+        const srcArr = (pw ? pw.shifts[srcEmpId]?.[srcDay] : employees.find(x => x.id === srcEmpId)?.shifts[srcDay]) || [];
+        const moved = srcArr[srcIdx];
+        if (moved) {
+            const targetDate = addDays(weekStartDate, dstDay);
+            const conflict = getUnavailabilityConflict(dstEmpId, targetDate, moved.start, moved.end);
+            td.classList.toggle('unavail-conflict-hover', !!conflict);
+        }
+    });
+    td.addEventListener('dragleave', () => {
+        td.classList.remove('drop-hover');
+        td.classList.remove('unavail-conflict-hover');
+    });
+    td.addEventListener('drop', e => {
+        e.preventDefault();
+        td.classList.remove('drop-hover');
+        td.classList.remove('unavail-conflict-hover');
+        if (!dragPayload) return;
+        const dstEmp = td.dataset.empId, dstDay = +td.dataset.dayIdx;
+        const { empId, dayIdx, shiftIdx, duplicate } = dragPayload;
+        if (duplicate) duplicateShift(empId, dayIdx, shiftIdx, dstEmp, dstDay);
+        else moveShift(empId, dayIdx, shiftIdx, dstEmp, dstDay);
+        dragPayload = null;
+    });
 }
-function handlePaintPointerMove(e) {
-    const gesture = paintGesture;
-    if (!gesture || gesture.pointerId !== e.pointerId) return;
-    if (!gesture.active) {
-        if (Math.hypot(e.clientX - gesture.startX, e.clientY - gesture.startY) < 6) return;
-        gesture.active = true;
-        gesture.sourceBlock.classList.add('painting-source');
-    }
-    e.preventDefault();
-    document.querySelectorAll('td.shift-cell.drop-hover').forEach(cell => cell.classList.remove('drop-hover'));
-    const distance = Math.hypot(e.clientX - gesture.lastX, e.clientY - gesture.lastY);
-    const steps = Math.max(1, Math.ceil(distance / 8));
-    let target = null;
-    for (let step = 1; step <= steps; step++) {
-        const progress = step / steps;
-        const x = gesture.lastX + (e.clientX - gesture.lastX) * progress;
-        const y = gesture.lastY + (e.clientY - gesture.lastY) * progress;
-        const cell = document.elementFromPoint(x, y)?.closest('td.shift-cell');
-        if (!cell || !isManagerOrAssistant()) continue;
-        target = cell;
-        paintIntoCell(cell, gesture);
-    }
-    gesture.lastX = e.clientX;
-    gesture.lastY = e.clientY;
-    if (target) target.classList.add('drop-hover');
-}
-function finishPaintGesture(e) {
-    const gesture = paintGesture;
-    if (!gesture || gesture.pointerId !== e.pointerId) return;
-    gesture.sourceBlock.classList.remove('painting-source');
-    document.querySelectorAll('td.shift-cell.drop-hover').forEach(cell => cell.classList.remove('drop-hover'));
-    paintGesture = null;
-    if (!gesture.active || !gesture.changed) return;
-    suppressNextShiftClick = true;
-    setTimeout(() => { suppressNextShiftClick = false; }, 0);
-    clearShiftSelection();
-    renderSchedule();
-    const conflicts = Array.from(new Set(gesture.conflicts));
-    if (conflicts.length) showToast(`${gesture.changed} shift${gesture.changed === 1 ? '' : 's'} painted (pending) — note: ${conflicts.join('; ')}`, 'warning');
-    else showToast(`${gesture.changed} shift${gesture.changed === 1 ? '' : 's'} painted (pending) — approve to publish`);
-}
-document.addEventListener('pointermove', handlePaintPointerMove);
-document.addEventListener('pointerup', finishPaintGesture);
-document.addEventListener('pointercancel', finishPaintGesture);
-document.addEventListener('click', e => {
-    if (!suppressNextShiftClick) return;
-    suppressNextShiftClick = false;
-    e.preventDefault();
-    e.stopPropagation();
-}, true);
 function ensurePendingWeek() {
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) {
@@ -3169,12 +3059,6 @@ function ensurePendingWeek() {
 }
 function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
     if (!isManagerOrAssistant()) return;
-    const key = weekKey(weekStartDate);
-    const existing = pendingWeeks.get(key);
-    const sourceEmp = employees.find(x => x.id === srcEmpId);
-    const source = (existing ? existing.shifts[srcEmpId]?.[srcDay] : sourceEmp?.shifts[srcDay])?.[srcIdx];
-    if (!source) return;
-    recordScheduleUndo(key);
     const pw = ensurePendingWeek();
     const src = (pw.shifts[srcEmpId]?.[srcDay] || [])[srcIdx];
     if (!src) return;
@@ -3184,6 +3068,20 @@ function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
     renderSchedule();
     if (conflict) showToast('Shift duplicated (pending) — note: ' + conflict, 'warning');
     else showToast('Shift duplicated (pending) — approve to publish');
+}
+function moveShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
+    if (!isManagerOrAssistant()) return;
+    if (srcEmpId === dstEmpId && srcDay === dstDay) return;
+    const pw = ensurePendingWeek();
+    const arr = pw.shifts[srcEmpId][srcDay] || [];
+    const [moved] = arr.splice(srcIdx, 1);
+    if (!moved) return;
+    pw.shifts[dstEmpId][dstDay] = [...(pw.shifts[dstEmpId][dstDay] || []), moved];
+    const targetDate = addDays(weekStartDate, dstDay);
+    const conflict = getUnavailabilityConflict(dstEmpId, targetDate, moved.start, moved.end);
+    renderSchedule();
+    if (conflict) showToast('Shift moved (pending) — note: ' + conflict, 'warning');
+    else showToast('Shift moved (pending) — approve to publish');
 }
 function renderTotalsRow(group, rowId, groupKey) {
     const row = $(rowId); if (!row) return;
@@ -3305,7 +3203,6 @@ function closeShiftEditor() {
     $('shiftListEditor').style.display = 'none';
 }
 function stageShiftChange(empId, dayIdx, shiftIdx, newShift) {
-    recordScheduleUndo(weekKey(weekStartDate));
     const pw = ensurePendingWeek();
     const arr = pw.shifts[empId][dayIdx] || (pw.shifts[empId][dayIdx] = []);
     if (shiftIdx === null || shiftIdx === undefined) arr.push(newShift);
@@ -3673,8 +3570,6 @@ async function doPublishWeek() {
     }
 
     pendingWeeks.delete(key);
-    scheduleUndoStacks.delete(key);
-    clearShiftSelection();
     await loadWeekShifts();
     renderSchedule();
 
@@ -3701,8 +3596,6 @@ function discardAllChanges() {
     if (!isManagerOrAssistant()) return;
     const key = weekKey(weekStartDate);
     pendingWeeks.delete(key);
-    scheduleUndoStacks.delete(key);
-    clearShiftSelection();
     renderSchedule();
     showToast('Pending changes discarded');
 }
@@ -3713,14 +3606,12 @@ async function copyToNextWeek() {
         shifts[emp.id] = [];
         for (let d = 0; d < 7; d++) shifts[emp.id].push(getEffectiveShifts(emp, d).map(s => ({ ...s })));
     });
-    recordScheduleUndo(weekKey(next));
     weekStartDate = next;
     await loadWeekShifts();
     pendingWeeks.set(weekKey(next), { shifts });
-    clearShiftSelection();
     renderSchedule(); showToast('Schedule copied to next week as pending. Approve to publish.');
 }
-async function goWeek(n) { clearShiftSelection(); weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
+async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
 
 /* ---------------- TIME OFF ---------------- */
 function openTimeoffPopup() {
