@@ -12,9 +12,16 @@
     <link rel="apple-touch-icon" href="./icon.svg">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
+:root {
+    --company-primary: #195e49;
+    --company-accent: #d4a74c;
+}
 *{
      margin:0; padding:0; box-sizing:border-box; font-family:system-ui,'Segoe UI',Roboto,'Helvetica Neue',sans-serif; }
 body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; display:flex; justify-content:center; align-items:flex-start; }
+.login-screen { background:linear-gradient(135deg,var(--company-primary) 0%,var(--company-accent) 100%) !important; }
+.login-btn, .btn-invite { background:var(--company-primary) !important; }
+.btn-approve { background:var(--company-accent) !important; }
 .app-container { max-width:1440px; width:100%; background:#c0e4d3; border-radius:24px; box-shadow:0 20px 40px -10px rgba(30,70,50,.15); overflow:hidden; padding:20px; border:1px solid #dde9e2; }
 .login-screen { position:fixed; inset:0; background:linear-gradient(135deg,#1e4a3b 0%,#2a6b55 100%); display:flex; align-items:center; justify-content:center; z-index:5000; padding:16px; }
 .login-screen.hidden { display:none; }
@@ -40,6 +47,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .notif-settings-btn:hover { background:#e2ede7; }
 .notif-bar { background:#fcf9e8; border-left:4px solid #d4a74c; padding:10px 14px; border-radius:14px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; font-size:.8rem; color:#5e4e2e; flex-wrap:wrap; gap:10px; }
 .offline-schedule-banner { background:#fff3cd; border:1px solid #e6cc78; border-left:4px solid #d4a74c; border-radius:12px; color:#5e4e2e; padding:9px 12px; margin-bottom:14px; font-size:.8rem; }
+.subscription-banner { background:#f8dede; border:1px solid #e6a5a5; border-left:4px solid #a1411c; border-radius:12px; color:#7a1e1e; padding:12px 14px; margin-bottom:14px; font-size:.82rem; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
 #appContainer.offline-schedule-mode #calendarSubscribeBtn,
 #appContainer.offline-schedule-mode #notifSettingsBtn,
 #appContainer.offline-schedule-mode #passkeyRegisterBtn,
@@ -969,6 +977,22 @@ td.shift-cell.unavail-conflict-hover {
             </button>
             <div class="login-hint"><a href="#" id="forgotBtn" style="color:#1e4a3b;font-weight:600;">Forgot password?</a></div>
             <div class="login-hint"><a href="#" id="showInviteOtpBtn" style="color:#1e4a3b;font-weight:600;">Have an invite code?</a></div>
+            <div class="login-hint"><a href="#" id="showSignupBtn" style="color:#1e4a3b;font-weight:600;">Create a company account</a></div>
+        </div>
+        <div id="signupForm" style="display:none;">
+            <p>Create a company account. You will become the first manager and can invite employees afterward.</p>
+            <label for="signupCompanyName">Company name</label>
+            <input type="text" id="signupCompanyName" placeholder="Acme Restaurant" autocomplete="organization">
+            <label for="signupManagerName">Your name</label>
+            <input type="text" id="signupManagerName" placeholder="Your name" autocomplete="name">
+            <label for="signupEmail">Email</label>
+            <input type="email" id="signupEmail" placeholder="you@company.com" autocomplete="email">
+            <label for="signupPassword">Password</label>
+            <input type="password" id="signupPassword" placeholder="At least 8 characters" autocomplete="new-password">
+            <label for="signupDiscountCode">Discount code <span style="color:#7c9188;font-weight:400;">(optional)</span></label>
+            <input type="text" id="signupDiscountCode" placeholder="Optional complimentary code" autocomplete="off" maxlength="80">
+            <button class="login-btn" id="createCompanyBtn"><i class="fas fa-building"></i> Create company</button>
+            <div class="login-hint"><a href="#" id="backToLoginFromSignup" style="color:#1e4a3b;font-weight:600;">Back to login</a></div>
         </div>
         <div id="inviteOtpForm" style="display:none;">
             <p>Enter the code from your invite email to set up your account.</p>
@@ -994,6 +1018,7 @@ td.shift-cell.unavail-conflict-hover {
 <div class="app-container" id="appContainer" style="display:none;">
     <div class="top-bar">
         <div class="brand">
+            <img id="companyBrandLogo" alt="" style="display:none;width:34px;height:34px;object-fit:contain;border-radius:8px;margin-right:8px;">
             <h1>Arveit Schedules</h1>
             <span id="companyNameDisplay">Staff scheduling &amp; Calendar</span>
         </div>
@@ -1015,6 +1040,13 @@ td.shift-cell.unavail-conflict-hover {
     </div>
 
     <div class="offline-schedule-banner hidden" id="offlineScheduleBanner" role="status"></div>
+    <div class="subscription-banner hidden" id="subscriptionBanner" role="alert">
+        <strong>Subscription required</strong>
+        <span id="subscriptionBannerText">Your trial or subscription is no longer active.</span>
+        <button class="btn-small btn-invite" id="subscriptionManageBtn" type="button">
+            <i class="fas fa-credit-card"></i> Start subscription
+        </button>
+    </div>
 
     <div class="notif-bar" id="notifBar">
         <div><i class="fas fa-bell"></i> <span id="notifText">Welcome! Notifications will appear here.</span></div>
@@ -1196,6 +1228,33 @@ td.shift-cell.unavail-conflict-hover {
                 <option value="America/Denver">America/Denver (Mountain Time)</option>
             </select>
             <button class="btn-small btn-outline" id="saveWeeklyReportSettingsBtn" type="button">Save report settings</button>
+        </div>
+
+        <div class="panel-card" id="companyBrandingSettingsCard">
+            <div class="panel-header"><h3><i class="fas fa-palette"></i> Company settings</h3></div>
+            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Customize this company's branding and subscription.</p>
+            <label for="companyDisplayNameInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Company name</label>
+            <input type="text" id="companyDisplayNameInput" maxlength="120" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:10px;">
+            <label for="companySlugInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Account slug</label>
+            <input type="text" id="companySlugInput" maxlength="60" placeholder="acme-schedules" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:10px;">
+            <label for="companyLogoUrlInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Logo URL</label>
+            <input type="url" id="companyLogoUrlInput" maxlength="500" placeholder="https://..." style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:10px;">
+            <div style="display:flex;gap:8px;margin-bottom:10px;">
+                <label style="flex:1;">Primary
+                    <input type="color" id="companyPrimaryColorInput" value="#195e49" style="width:100%;height:38px;">
+                </label>
+                <label style="flex:1;">Accent
+                    <input type="color" id="companyAccentColorInput" value="#d4a74c" style="width:100%;height:38px;">
+                </label>
+            </div>
+            <button class="btn-small btn-outline" id="saveCompanyBrandingBtn" type="button">Save company settings</button>
+            <div id="companySubscriptionStatus" style="margin-top:12px;font-size:.78rem;color:#5b746a;"></div>
+            <label for="companyDiscountCodeInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-top:10px;margin-bottom:4px;">Complimentary code</label>
+            <input type="text" id="companyDiscountCodeInput" maxlength="80" placeholder="Enter discount code" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:8px;">
+            <button class="btn-small btn-outline" id="redeemCompanyDiscountBtn" type="button">Apply code</button>
+            <button class="btn-small btn-invite" id="manageSubscriptionBtn" type="button" style="margin-top:8px;">
+                <i class="fas fa-credit-card"></i> Manage subscription
+            </button>
         </div>
 
       <div class="panel-card" style="grid-column:1 / -1;">
@@ -1721,6 +1780,15 @@ const FEATURE_FLAG_KEYS = [
 ];
 let companyTimezone = DEFAULT_COMPANY_TIMEZONE;
 let companyFeatures = {};
+let companyBranding = {
+    name: '',
+    slug: '',
+    logoUrl: '',
+    primaryColor: '#195e49',
+    accentColor: '#d4a74c',
+    timezone: DEFAULT_COMPANY_TIMEZONE
+};
+let companySubscription = null;
 function dateInTimezone(date, timezone) {
     const parts = new Intl.DateTimeFormat('en-US', {
         timeZone: timezone, year: 'numeric', month: 'numeric', day: 'numeric'
@@ -2171,8 +2239,19 @@ function showLoginForm() {
     $('appContainer').style.display = 'none';
     $('loginScreen').classList.remove('hidden');
     $('loginForm').style.display = 'block';
+    $('signupForm').style.display = 'none';
     $('resetForm').style.display = 'none';
     $('inviteOtpForm').style.display = 'none';
+}
+function showSignupForm() {
+    forcePasswordSet = false;
+    $('loginScreen').classList.remove('hidden');
+    $('loginForm').style.display = 'none';
+    $('signupForm').style.display = 'block';
+    $('resetForm').style.display = 'none';
+    $('inviteOtpForm').style.display = 'none';
+    loginMsg('');
+    setTimeout(() => $('signupCompanyName').focus(), 50);
 }
 async function handleSignedIn(session) {
     if (currentUser && currentUser.id === session.user.id && !offlineScheduleMode) return;
@@ -2241,7 +2320,16 @@ async function handleSignedIn(session) {
         if (comp?.name) $('companyNameDisplay').innerText = comp.name + ' · Staff scheduling';
         cacheOfflineUser();
     }
-    await Promise.all([loadCompanyTimezone(), loadCompanyFeatures()]);
+    await Promise.all([loadCompanyTimezone(), loadCompanyFeatures(), loadCompanyBranding()]);
+    if (p.company_id) {
+        const { data: access } = await sb.rpc('check_company_access', { p_company_id: p.company_id });
+        if (access && access.allowed === false) {
+            $('appContainer').style.display = 'block';
+            $('loginScreen').classList.add('hidden');
+            showSubscriptionRequired(access);
+            return;
+        }
+    }
     initApp();
 }
 async function handleAuthChange(event, session) {
@@ -2358,6 +2446,52 @@ $('verifyInviteCodeBtn').addEventListener('click', async () => {
 });
 $('backToLoginFromOtp').addEventListener('click', (e) => { e.preventDefault(); showLoginForm(); });
 $('showInviteOtpBtn').addEventListener('click', (e) => { e.preventDefault(); showInviteOtpForm(); });
+$('backToLoginFromSignup').addEventListener('click', (e) => { e.preventDefault(); showLoginForm(); });
+$('showSignupBtn').addEventListener('click', (e) => { e.preventDefault(); showSignupForm(); });
+$('signupPassword').addEventListener('keypress', e => { if (e.key === 'Enter') $('createCompanyBtn').click(); });
+$('createCompanyBtn').addEventListener('click', async () => {
+    loginMsg('');
+    const companyName = $('signupCompanyName').value.trim();
+    const managerName = $('signupManagerName').value.trim();
+    const email = $('signupEmail').value.trim().toLowerCase();
+    const password = $('signupPassword').value;
+    const discountCode = $('signupDiscountCode').value.trim();
+    if (companyName.length < 2) return loginMsg('Enter a company name.');
+    if (managerName.length < 2) return loginMsg('Enter your name.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return loginMsg('Enter a valid email address.');
+    if (password.length < 8) return loginMsg('Password must be at least 8 characters.');
+
+    const btn = $('createCompanyBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating…';
+    try {
+        const { data, error } = await sb.functions.invoke('send-email', {
+            body: { action: 'signup_company', companyName, managerName, email, password, discountCode }
+        });
+        if (error) {
+            let detail = error.message;
+            try { detail = await error.context?.text?.() || detail; } catch (_) {}
+            return loginMsg(detail || 'Could not create the company account.');
+        }
+        if (!data?.ok) return loginMsg(data?.error || 'Could not create the company account.');
+
+        $('signupCompanyName').value = '';
+        $('signupManagerName').value = '';
+        $('signupEmail').value = '';
+        $('signupPassword').value = '';
+        $('signupDiscountCode').value = '';
+        const { data: signedIn, error: signInError } = await sb.auth.signInWithPassword({ email, password });
+        if (signInError) {
+            showLoginForm();
+            loginMsg('Company created. Sign in with your email and password.');
+            return;
+        }
+        if (signedIn?.session) await handleSignedIn(signedIn.session);
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-building"></i> Create company';
+    }
+});
 $('savePwBtn').addEventListener('click', async () => {
     const a = $('newPw').value, b = $('newPw2').value;
     if (a.length < 8) return loginMsg('Password must be at least 8 characters.');
@@ -2588,6 +2722,155 @@ async function loadCompanyTimezone() {
         return;
     }
     if (typeof data === 'string') updateCompanyTimezone(data);
+}
+function applyCompanyBranding() {
+    const root = document.documentElement;
+    root.style.setProperty('--company-primary', companyBranding.primaryColor || '#195e49');
+    root.style.setProperty('--company-accent', companyBranding.accentColor || '#d4a74c');
+    const logo = $('companyBrandLogo');
+    if (logo) {
+        if (companyBranding.logoUrl) {
+            logo.src = companyBranding.logoUrl;
+            logo.style.display = 'inline-block';
+        } else {
+            logo.removeAttribute('src');
+            logo.style.display = 'none';
+        }
+    }
+    if (companyBranding.name) {
+        document.title = `${companyBranding.name} · Arveit Schedules`;
+        if ($('companyNameDisplay')) $('companyNameDisplay').innerText =
+            `${companyBranding.name} · Staff scheduling`;
+    }
+}
+async function loadCompanyBranding() {
+    if (!currentUser?.companyId) return;
+    const { data: company, error: companyError } = await sb.from('companies')
+        .select('name, slug, logo_url, primary_color, accent_color, timezone')
+        .eq('id', currentUser.companyId)
+        .maybeSingle();
+    if (!companyError && company) {
+        companyBranding = {
+            name: company.name || '',
+            slug: company.slug || '',
+            logoUrl: company.logo_url || '',
+            primaryColor: company.primary_color || '#195e49',
+            accentColor: company.accent_color || '#d4a74c',
+            timezone: company.timezone || DEFAULT_COMPANY_TIMEZONE
+        };
+        $('companyDisplayNameInput').value = companyBranding.name;
+        $('companySlugInput').value = companyBranding.slug;
+        $('companyLogoUrlInput').value = companyBranding.logoUrl;
+        $('companyPrimaryColorInput').value = companyBranding.primaryColor;
+        $('companyAccentColorInput').value = companyBranding.accentColor;
+        applyCompanyBranding();
+    }
+
+    const { data: subscription } = await sb.from('company_subscriptions')
+        .select('*')
+        .eq('company_id', currentUser.companyId)
+        .maybeSingle();
+    companySubscription = subscription || null;
+    renderCompanySubscriptionStatus();
+}
+function renderCompanySubscriptionStatus() {
+    const statusEl = $('companySubscriptionStatus');
+    if (!statusEl) return;
+    if (!companySubscription) {
+        statusEl.innerHTML = '<strong>Status:</strong> 14-day trial';
+        return;
+    }
+    const status = companySubscription.status || 'trial';
+    const trialEnd = companySubscription.trial_ends_at
+        ? new Date(companySubscription.trial_ends_at).toLocaleDateString()
+        : null;
+    statusEl.innerHTML = `<strong>Status:</strong> ${esc(status)}`
+        + (status === 'trial' && trialEnd ? ` · ends ${esc(trialEnd)}` : '')
+        + `<br><strong>Employee limit:</strong> ${Number(companySubscription.employee_limit || 50)}`;
+}
+async function redeemCompanyDiscount() {
+    if (!isManager()) return showToast('Only managers can apply discount codes', 'denied');
+    const code = $('companyDiscountCodeInput').value.trim();
+    if (!code) return showToast('Enter a discount code', 'denied');
+    const { data, error } = await sb.functions.invoke('billing', {
+        body: { action: 'redeem_discount', code }
+    });
+    if (error) {
+        let detail = error.message;
+        try { detail = await error.context?.text?.() || detail; } catch (_) {}
+        return showToast(detail || 'Could not apply discount code', 'denied');
+    }
+    if (!data?.ok) return showToast(data?.error || 'Could not apply discount code', 'denied');
+    $('companyDiscountCodeInput').value = '';
+    await loadCompanyBranding();
+    $('subscriptionBanner').classList.add('hidden');
+    document.querySelectorAll('#appContainer button, #appContainer input, #appContainer select')
+        .forEach(control => { control.disabled = false; });
+    showToast('Discount code applied. Your account is complimentary.', 'success');
+}
+function showSubscriptionRequired(access) {
+    $('subscriptionBanner').classList.remove('hidden');
+    const status = access?.status ? ` Status: ${access.status}.` : '';
+    $('subscriptionBannerText').innerText =
+        `Your 14-day trial or paid subscription is not active.${status} Subscribe to restore access.`;
+    document.querySelectorAll('#appContainer button, #appContainer input, #appContainer select')
+        .forEach(control => {
+            if (control.id !== 'subscriptionManageBtn' && control.id !== 'logoutBtn') {
+                control.disabled = true;
+            }
+        });
+}
+async function openSubscriptionCheckout() {
+    if (!currentUser?.companyId) return showToast('No company is linked to this account', 'denied');
+    let action = 'create_portal';
+    if (!companySubscription?.stripe_customer_id) action = 'create_checkout';
+    const { data, error } = await sb.functions.invoke('billing', {
+        body: { action, companyId: currentUser.companyId }
+    });
+    if (action === 'create_portal' && error) {
+        const fallback = await sb.functions.invoke('billing', {
+            body: { action: 'create_checkout', companyId: currentUser.companyId }
+        });
+        if (fallback.error) return showToast('Could not start billing: ' + fallback.error.message, 'denied');
+        if (fallback.data?.url) window.location.assign(fallback.data.url);
+        else showToast(fallback.data?.error || 'Could not start billing', 'denied');
+        return;
+    }
+    if (error) return showToast('Could not start checkout: ' + error.message, 'denied');
+    if (!data?.url) return showToast(data?.error || 'Could not start checkout', 'denied');
+    window.location.assign(data.url);
+}
+async function saveCompanyBranding() {
+    if (!isManager()) return showToast('Only managers can change company settings', 'denied');
+    if (!currentUser?.companyId) return showToast('No company is linked to this account', 'denied');
+    const name = $('companyDisplayNameInput').value.trim();
+    const slug = $('companySlugInput').value.trim().toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-').replace(/^[-]+|[-]+$/g, '');
+    const logoUrl = $('companyLogoUrlInput').value.trim();
+    const primaryColor = $('companyPrimaryColorInput').value;
+    const accentColor = $('companyAccentColorInput').value;
+    if (name.length < 2) return showToast('Enter a company name', 'denied');
+    if (logoUrl && !/^https?:\/\//i.test(logoUrl)) {
+        return showToast('Logo URL must start with http:// or https://', 'denied');
+    }
+    const { error } = await sb.from('companies').update({
+        name,
+        slug: slug || null,
+        logo_url: logoUrl || null,
+        primary_color: primaryColor,
+        accent_color: accentColor,
+        timezone: companyTimezone
+    }).eq('id', currentUser.companyId);
+    if (error) return showToast('Could not save company settings: ' + error.message, 'denied');
+    companyBranding = { ...companyBranding, name, slug, logoUrl, primaryColor, accentColor };
+    applyCompanyBranding();
+    await sb.rpc('log_company_audit', {
+        p_action: 'company_settings_updated',
+        p_entity_type: 'company',
+        p_entity_id: currentUser.companyId,
+        p_metadata: { name, slug, branding: true }
+    });
+    showToast('Company settings saved', 'success');
 }
 async function loadCompanyFeatures() {
     if (!currentUser?.companyId) return;
@@ -3006,6 +3289,8 @@ function applyRoleUI() {
     $('managerTimeoffPanel').style.display = m && timeoffEnabled ? '' : 'none';
     $('myTimeoffPanel').classList.toggle('hidden', currentUser?.role !== 'employee' || !timeoffEnabled);
     $('weeklyReportSettingsCard').style.display = m && isFeatureEnabled('weekly_reports') ? '' : 'none';
+    const brandingCard = $('companyBrandingSettingsCard');
+    if (brandingCard) brandingCard.style.display = isManager() ? '' : 'none';
     $('manualNotifyBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
     $('manualSmsBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
     const hideMobileDayView = !isFeatureEnabled('mobile_day_view') &&
@@ -5176,6 +5461,15 @@ function focusInviteForm() {
 }
 async function sendInvite() {
     if (!isManagerOrAssistant()) return;
+    if (companySubscription?.employee_limit) {
+        const activeCount = employees.filter(emp => emp.active !== false).length;
+        if (activeCount >= Number(companySubscription.employee_limit)) {
+            return showToast(
+                `Employee limit reached (${companySubscription.employee_limit}). Upgrade to invite more employees.`,
+                'denied'
+            );
+        }
+    }
     const firstName = $('inviteFirstNameInput').value.trim();
     const lastName  = $('inviteLastNameInput').value.trim();
     const email     = $('inviteEmailInput').value.trim();
@@ -5548,6 +5842,10 @@ $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
 $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('manageAnnouncementsBtn').addEventListener('click', openAnnouncementsPopup);
 $('saveWeeklyReportSettingsBtn').addEventListener('click', saveWeeklyReportSettings);
+$('saveCompanyBrandingBtn').addEventListener('click', saveCompanyBranding);
+$('manageSubscriptionBtn').addEventListener('click', openSubscriptionCheckout);
+$('redeemCompanyDiscountBtn').addEventListener('click', redeemCompanyDiscount);
+$('subscriptionManageBtn').addEventListener('click', openSubscriptionCheckout);
 $('closeAnnouncementsBtn').addEventListener('click', closeAnnouncementsPopup);
 $('createAnnouncementBtn').addEventListener('click', () => openAnnouncementForm());
 $('cancelAnnouncementFormBtn').addEventListener('click', resetAnnouncementForm);
