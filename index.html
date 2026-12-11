@@ -1179,7 +1179,6 @@ td.shift-cell.unavail-conflict-hover {
 
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
-            <button class="btn-small btn-outline" id="manageDailyTasksBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily tasks</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
             <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Click or Enter to edit · drag to move · Alt+drag to duplicate · arrows navigate, Delete removes, 1–7 jump to day</span>
         </div>
@@ -1499,6 +1498,7 @@ td.shift-cell.unavail-conflict-hover {
     <p id="dailyServerDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
     <div id="dailyServerSections"></div>
     <div class="popup-actions">
+        <button class="btn-small btn-outline" id="manageDailyTasksBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage</button>
         <button class="btn-small btn-outline" id="cancelDailyServerBtn">Cancel</button>
         <button class="btn-small" id="saveDailyServerBtn">Save</button>
     </div>
@@ -3664,19 +3664,29 @@ function closeDailySectionManagerPopup() {
     $('dailySectionManagerPopup').classList.remove('active');
     if (!$('dailyServerPopup').classList.contains('active')) $('popupOverlay').classList.remove('active');
 }
+function syncDailySectionDraft() {
+    $('dailySectionManageList').querySelectorAll('[data-section-index]').forEach(editor => {
+        const section = dailySectionDraft[Number(editor.dataset.sectionIndex)];
+        section.label = editor.querySelector('.daily-section-label').value;
+        section.fields = Array.from(editor.querySelectorAll('.daily-field-name'), input => input.value);
+    });
+}
 function addDailySectionDraft() {
+    syncDailySectionDraft();
     dailySectionDraft.push({ id: null, key: '', label: 'New section', fields: ['Option 1'] });
     renderDailySectionManager();
 }
 function handleDailySectionManagerClick(event) {
     const removeSection = event.target.closest('[data-remove-section]');
     if (removeSection) {
+        syncDailySectionDraft();
         dailySectionDraft.splice(Number(removeSection.dataset.removeSection), 1);
         renderDailySectionManager();
         return;
     }
     const addField = event.target.closest('[data-add-daily-field]');
     if (addField) {
+        syncDailySectionDraft();
         const section = dailySectionDraft[Number(addField.dataset.addDailyField)];
         if (section) {
             section.fields.push(`Option ${section.fields.length + 1}`);
@@ -3686,6 +3696,7 @@ function handleDailySectionManagerClick(event) {
     }
     const removeField = event.target.closest('[data-remove-daily-field]');
     if (removeField) {
+        syncDailySectionDraft();
         const section = dailySectionDraft[Number(removeField.closest('[data-section-index]').dataset.sectionIndex)];
         if (!section || section.fields.length <= 1) {
             showToast('Each section needs at least one field', 'warning');
@@ -3698,12 +3709,16 @@ function handleDailySectionManagerClick(event) {
 function createDailySectionKey(label) {
     return label.toLowerCase().trim().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 }
+function normalizeDailyName(name) {
+    return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
 async function saveDailySectionDefinitions() {
     if (!isManager()) return showToast('Only managers can manage daily server sections', 'denied');
     if (!isFeatureEnabled('daily_server_sections')) return showToast('Daily server sections are disabled for this company', 'denied');
     const editors = Array.from($('dailySectionManageList').querySelectorAll('[data-section-index]'));
     const proposed = [];
     const seenKeys = new Set();
+    const seenLabels = new Set();
     for (const editor of editors) {
         const index = Number(editor.dataset.sectionIndex);
         const draftSection = dailySectionDraft[index];
@@ -3714,11 +3729,15 @@ async function saveDailySectionDefinitions() {
             return showToast('Every section and field needs a name', 'warning');
         }
         if (seenKeys.has(key)) return showToast(`Section key "${key}" is duplicated`, 'warning');
+        const normalizedLabel = normalizeDailyName(label);
+        if (seenLabels.has(normalizedLabel)) return showToast(`Section "${label}" is duplicated`, 'warning');
         const fieldKeys = fields.map(fieldSlug);
-        if (new Set(fieldKeys).size !== fieldKeys.length) {
+        if (new Set(fieldKeys).size !== fieldKeys.length ||
+            new Set(fields.map(normalizeDailyName)).size !== fields.length) {
             return showToast(`Section "${label}" has duplicate field names`, 'warning');
         }
         seenKeys.add(key);
+        seenLabels.add(normalizedLabel);
         proposed.push({ id: draftSection.id, key, label, fields });
     }
     if (!proposed.length) return showToast('Keep at least one daily server section', 'warning');
@@ -3806,15 +3825,12 @@ function openDailyServerPopup(dateStr) {
             <h4>${esc(sec.label)}</h4>
             ${(sec.fields || []).map(f => {
                 const slug = fieldSlug(f);
-                const labelKey = `${sec.key}.${slug}.label`;
                 const serverKey = `${sec.key}.${slug}.server`;
-                const labelVal = saved[labelKey] || f;
                 const serverVal = saved[serverKey] || '';
                 return `
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
-                    <span class="daily-server-field-label">${esc(labelVal)}</span>
-                    <select data-server-key="${serverKey}">
+                    <select data-server-key="${esc(serverKey)}">
                         <option value="">— select server —</option>
                         ${(() => {
                             const savedStillValid = servers.some(s => s.name === serverVal);
