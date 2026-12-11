@@ -1268,7 +1268,7 @@ td.shift-cell.unavail-conflict-hover {
 
         <div class="panel-card" id="scheduleRolesSettingsCard" style="grid-column:1 / -1;">
             <div class="panel-header"><h3><i class="fas fa-list"></i> Schedule roles</h3></div>
-            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Change group names, headings and schedule positions. Renaming a position also changes saved shifts. Uncheck a position to remove it from new schedules without deleting old shifts.</p>
+            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Change group names, headings and schedule positions. Renaming a position also changes saved shifts. Deleting a position removes it from new schedules but keeps old shifts.</p>
             <div id="scheduleRolesSettings"></div>
             <button class="btn-small" id="saveScheduleRolesBtn" type="button">Save schedule roles</button>
         </div>
@@ -2981,13 +2981,11 @@ function drawScheduleRolesSettings() {
         <div class="daily-section-editor" data-role-group="${group.key}">
             <label>Group name <input type="text" maxlength="80" data-group-name="${group.name}" value="${esc(scheduleRoleDraft[group.name])}"></label>
             <label>Schedule heading <input type="text" maxlength="80" data-group-name="${group.title}" value="${esc(scheduleRoleDraft[group.title])}"></label>
-            <p style="font-size:.75rem;margin:8px 0;">Schedule positions (uncheck to retire)</p>
-            ${scheduleRoleDraft.roles.map((role, index) => role.group !== group.key ? '' : `
+            <p style="font-size:.75rem;margin:8px 0;">Schedule positions</p>
+            ${scheduleRoleDraft.roles.map((role, index) => role.group !== group.key || !role.active ? '' : `
                 <div class="daily-field-editor" data-role-index="${index}">
-                    <label><input type="checkbox" class="schedule-role-active" ${role.active ? 'checked' : ''}> Active</label>
                     <input type="text" maxlength="60" class="schedule-role-label" aria-label="Position name" value="${esc(role.label)}">
-                    ${scheduleRoleSettings.roles.some(saved => saved.id === role.id) ? '' :
-                        `<button type="button" class="btn-small btn-outline" data-remove-schedule-role="${index}">Remove</button>`}
+                    <button type="button" class="btn-small btn-outline" data-remove-schedule-role="${index}">Delete</button>
                 </div>
             `).join('')}
             <button type="button" class="btn-small btn-outline" data-add-schedule-role="${group.key}">Add position</button>
@@ -3001,7 +2999,6 @@ function syncScheduleRoleDraft() {
     $('scheduleRolesSettings').querySelectorAll('[data-role-index]').forEach(row => {
         const role = scheduleRoleDraft.roles[Number(row.dataset.roleIndex)];
         role.label = row.querySelector('.schedule-role-label').value.trim();
-        role.active = row.querySelector('.schedule-role-active').checked;
     });
 }
 function handleScheduleRoleSettingsClick(event) {
@@ -3009,7 +3006,12 @@ function handleScheduleRoleSettingsClick(event) {
     if (removeButton && isManager()) {
         syncScheduleRoleDraft();
         const index = Number(removeButton.dataset.removeScheduleRole);
-        if (!scheduleRoleSettings.roles.some(role => role.id === scheduleRoleDraft.roles[index]?.id)) {
+        const role = scheduleRoleDraft.roles[index];
+        const savedRole = scheduleRoleSettings.roles.find(saved => saved.id === role?.id);
+        if (savedRole) {
+            role.label = savedRole.label;
+            role.active = false;
+        } else {
             scheduleRoleDraft.roles.splice(index, 1);
         }
         drawScheduleRolesSettings();
@@ -3027,6 +3029,16 @@ function handleScheduleRoleSettingsClick(event) {
 async function saveScheduleRoleSettings() {
     if (!isManager()) return showToast('Only managers can manage schedule roles', 'denied');
     syncScheduleRoleDraft();
+    scheduleRoleDraft.roles = scheduleRoleDraft.roles.filter(role => {
+        if (scheduleRoleSettings.roles.some(saved => saved.id === role.id)) return true;
+        const retired = scheduleRoleDraft.roles.find(saved =>
+            !saved.active && saved.group === role.group &&
+            saved.label.toLowerCase() === role.label.toLowerCase()
+        );
+        if (!retired) return true;
+        retired.active = true;
+        return false;
+    });
     for (const group of ['foh', 'boh']) {
         const nameKey = `${group}Name`, titleKey = `${group}Title`;
         const oldName = scheduleRoleSettings[nameKey];
@@ -3034,9 +3046,9 @@ async function saveScheduleRoleSettings() {
             role.group === group && role.label.toLowerCase() === oldName.toLowerCase()
         );
         const newRole = oldRole && scheduleRoleDraft.roles.find(role => role.id === oldRole.id);
-        if (newRole && newRole.label !== oldRole.label && scheduleRoleDraft[nameKey] === oldName) {
+        if (newRole?.active && newRole.label !== oldRole.label && scheduleRoleDraft[nameKey] === oldName) {
             scheduleRoleDraft[nameKey] = newRole.label;
-        } else if (newRole && scheduleRoleDraft[nameKey] !== oldName && newRole.label === oldRole.label) {
+        } else if (newRole?.active && scheduleRoleDraft[nameKey] !== oldName && newRole.label === oldRole.label) {
             newRole.label = scheduleRoleDraft[nameKey];
         }
         if (scheduleRoleDraft[nameKey] !== oldName &&
@@ -3046,6 +3058,7 @@ async function saveScheduleRoleSettings() {
             scheduleRoleDraft[titleKey] = scheduleRoleDraft[nameKey];
         }
     }
+    drawScheduleRolesSettings();
     const names = ['fohName', 'bohName', 'fohTitle', 'bohTitle'];
     if (names.some(key => !scheduleRoleDraft[key]) || scheduleRoleDraft.roles.some(role => !role.label)) {
         return showToast('Every group and position needs a name', 'warning');
