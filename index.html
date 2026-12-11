@@ -151,7 +151,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
     flex-wrap:wrap;
     gap:2px;
     max-width:calc(100% - 6px);
-    z-index:4;            /* above the daily-server-square (which is z-index:3) */
+    z-index:4;
     pointer-events:none;  /* let the parent cell receive empty-area clicks */
 }
 .timeoff-dot {
@@ -607,26 +607,13 @@ td.shift-cell.unavail-conflict-hover {
 @keyframes slideIn { from { transform:translateX(120%); opacity:0; } to { transform:translateX(0); opacity:1; } }
 
 /* ---- Daily server assignments ---- */
-.daily-server-square {
-    position: absolute;
-    bottom: 3px;
-    right: 3px;
-    width: 16px;
-    height: 16px;
-    border-radius: 3px;
-    background: #7e817e;
-    border: none;
-    cursor: pointer;
-    z-index: 3;
-    padding: 0;
-    transition: background .15s;
-}
-.daily-server-square:hover { background: #222; }
-.daily-server-square.filled { background: #454440; }
-.daily-server-square i {
-    color: #fff;
-    font-size: 9px;
-    line-height: 16px;
+.daily-server-saved {
+    position:absolute;
+    right:5px;
+    bottom:5px;
+    color:#195e49;
+    font-size:10px;
+    pointer-events:none;
     display: block;
     text-align: center;
 }
@@ -668,6 +655,18 @@ td.shift-cell.unavail-conflict-hover {
     font-size: .72rem;
     color: #4b6b5e;
     margin-bottom: 2px;
+}
+.daily-server-field-label {
+    display:block;
+    width:100%;
+    min-height:25px;
+    padding:4px 8px;
+    border:1px solid #d0dfd7;
+    border-radius:6px;
+    font-size:.72rem;
+    color:#1e4a3b;
+    background:#eef4f0;
+    margin-bottom:3px;
 }
 .daily-server-field .label-edit {
     width: 100%;
@@ -907,20 +906,6 @@ td.shift-cell.unavail-conflict-hover {
     .draft-banner { font-size:.75rem; padding:8px 12px; }
     .draft-banner .draft-actions { margin-left:0; width:100%; }
     .employee-timeoff-bar .info { font-size:.75rem; }
-
-    /* Tiny daily server square on phones */
-    .daily-server-square {
-        width: 12px;
-        height: 12px;
-        top: 1px;
-        right: 1px;
-        bottom: auto;
-        border-radius: 2px;
-    }
-    .daily-server-square i {
-        font-size: 7px;
-        line-height: 12px;
-    }
 
     /* Keep dot legibility on tiny screens */
     .timeoff-dots { top:2px; left:2px; gap:1px; }
@@ -1171,6 +1156,7 @@ td.shift-cell.unavail-conflict-hover {
 
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
+            <button class="btn-small btn-outline" id="manageDailyTasksBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily tasks</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
             <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Click or Enter to edit · drag to move · Alt+drag to duplicate · arrows navigate, Delete removes, 1–7 jump to day</span>
         </div>
@@ -1235,8 +1221,9 @@ td.shift-cell.unavail-conflict-hover {
             <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Customize this company's branding and subscription.</p>
             <label for="companyDisplayNameInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Company name</label>
             <input type="text" id="companyDisplayNameInput" maxlength="120" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:10px;">
-            <label for="companySlugInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Account slug</label>
-            <input type="text" id="companySlugInput" maxlength="60" placeholder="acme-schedules" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:10px;">
+            <label for="companySlugInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Customizable URL</label>
+            <input type="text" id="companySlugInput" maxlength="60" pattern="[a-z0-9-]+" title="Only lowercase letters, numbers, and hyphens" placeholder="acme-schedules" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:6px;">
+            <div style="font-size:.72rem;color:#7c9188;margin-bottom:10px;">Only lowercase letters, numbers, and hyphens.</div>
             <label for="companyLogoUrlInput" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Logo URL</label>
             <input type="url" id="companyLogoUrlInput" maxlength="500" placeholder="https://..." style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;margin-bottom:10px;">
             <div style="display:flex;gap:8px;margin-bottom:10px;">
@@ -1486,11 +1473,10 @@ td.shift-cell.unavail-conflict-hover {
 
 <div class="daily-server-popup" id="dailyServerPopup">
     <h3><i class="fas fa-clipboard-list"></i> Daily server assignments</h3>
+    <label for="dailyServerManageDate">Date</label>
+    <input type="date" id="dailyServerManageDate">
     <p id="dailyServerDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
     <div id="dailyServerSections"></div>
-    <div class="popup-actions" id="dailyServerManageActions" style="justify-content:flex-start;">
-        <button class="btn-small btn-outline" id="manageDailySectionsBtn" type="button" style="display:none;"><i class="fas fa-list"></i> Manage sections</button>
-    </div>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelDailyServerBtn">Cancel</button>
         <button class="btn-small" id="saveDailyServerBtn">Save</button>
@@ -2846,6 +2832,9 @@ async function saveCompanyBranding() {
     const name = $('companyDisplayNameInput').value.trim();
     const slug = $('companySlugInput').value.trim().toLowerCase()
         .replace(/[^a-z0-9]+/g, '-').replace(/^[-]+|[-]+$/g, '');
+    if ($('companySlugInput').value && !/^$|^[a-z0-9-]+$/.test($('companySlugInput').value.trim())) {
+        return showToast('Customizable URL may contain only lowercase letters, numbers, and hyphens', 'denied');
+    }
     const logoUrl = $('companyLogoUrlInput').value.trim();
     const primaryColor = $('companyPrimaryColorInput').value;
     const accentColor = $('companyAccentColorInput').value;
@@ -3298,7 +3287,6 @@ function applyRoleUI() {
     $('scheduleViewSelect').style.display = '';
     $('scheduleViewSelect').querySelector('option[value="day"]').hidden = hideMobileDayView;
     if (hideMobileDayView) $('scheduleViewSelect').value = 'week';
-    $('manageDailySectionsBtn').style.display = m && isFeatureEnabled('daily_server_sections') ? '' : 'none';
     const settingsBtn = $('staffingSettingsBtn');
     if (settingsBtn) settingsBtn.style.display = isManager() ? 'inline-flex' : 'none';
     const timeoffNoticeBtn = $('timeoffNoticeSettingsBtn');
@@ -3413,7 +3401,7 @@ function renderCalendar() {
         html += `<div class="cal-day ${evs.length ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}">
             ${dotsHtml}
             <span class="day-number">${d}</span>${title}
-            ${canSee ? `<button class="daily-server-square ${hasInfo ? 'filled' : ''}" data-daily-date="${dateKey}" title="Daily server assignments"><i class="fas fa-plus"></i></button>` : ''}
+            ${canSee && hasInfo ? '<span class="daily-server-saved" title="Daily server assignments saved"><i class="fas fa-clipboard-check"></i></span>' : ''}
         </div>`;
     }
     $('calendarGrid').innerHTML = html;
@@ -3421,7 +3409,6 @@ function renderCalendar() {
 
     document.querySelectorAll('.cal-day:not(.empty-cell)').forEach(day => {
         day.addEventListener('click', (e) => {
-            if (e.target.closest('.daily-server-square')) return;
             if (e.target.closest('.timeoff-dot')) return;
             const [y, m, d] = day.dataset.date.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
@@ -3431,12 +3418,6 @@ function renderCalendar() {
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
             }
-        });
-    });
-    document.querySelectorAll('[data-daily-date]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openDailyServerPopup(btn.dataset.dailyDate);
         });
     });
 }
@@ -3773,8 +3754,8 @@ async function preloadDailyServerForMonth(year, month) {
 }
 function openDailyServerPopup(dateStr) {
     if (!isManagerOrAssistant()) return;
-    $('manageDailySectionsBtn').style.display = isManager() && isFeatureEnabled('daily_server_sections') ? 'inline-flex' : 'none';
     currentDailyDate = dateStr;
+    if ($('dailyServerManageDate')) $('dailyServerManageDate').value = dateStr;
     const dateObj = parseYmd(dateStr);
     const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
     const serversOnDuty = employees.filter(e => {
@@ -3785,7 +3766,6 @@ function openDailyServerPopup(dateStr) {
     const servers = serversOnDuty.length
         ? serversOnDuty
         : employees.filter(e => (e.types || []).includes('foh'));
-    const canEditLabels = isManager();
     const saved = dailyServerCache[dateStr] || {};
     $('dailyServerDateLabel').innerText = formatDateShort(parseYmd(dateStr));
     $('dailyServerSections').innerHTML = dailySections.map(sec => `
@@ -3800,9 +3780,7 @@ function openDailyServerPopup(dateStr) {
                 return `
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
-                    <input type="text" class="label-edit" data-label-key="${labelKey}"
-                           value="${esc(labelVal)}" data-initial-label="${esc(labelVal)}" ${canEditLabels ? '' : 'disabled'}
-                           title="${canEditLabels ? 'Edit label (applies to future days that have not been saved)' : 'Only managers can edit this label'}">
+                    <span class="daily-server-field-label" data-label-key="${labelKey}">${esc(labelVal)}</span>
                     <select data-server-key="${serverKey}">
                         <option value="">— select server —</option>
                         ${(() => {
@@ -3830,21 +3808,8 @@ function openDailyServerPopup(dateStr) {
 async function saveDailyServer() {
     if (!isManagerOrAssistant()) return;
     const payload = {};
-    const labelEdits = [];
-    document.querySelectorAll('[data-label-key]').forEach(inp => {
-        if (inp.disabled) return;
-        payload[inp.dataset.labelKey] = inp.value.trim();
-        const parts = inp.dataset.labelKey.split('.');
-        if (parts.length === 3) {
-            const [sectionKey, slug] = parts;
-            const sec = dailySections.find(s => s.key === sectionKey);
-            const originalField = sec?.fields.find(f => fieldSlug(f) === slug) || slug.replace(/_/g, ' ');
-            const newLabel = inp.value.trim();
-            const initialLabel = (inp.dataset.initialLabel || '').trim();
-            if (newLabel && newLabel !== initialLabel && newLabel !== originalField) {
-                labelEdits.push({ sectionKey, slug, originalField, newLabel });
-            }
-        }
+    document.querySelectorAll('#dailyServerSections [data-label-key]').forEach(el => {
+        payload[el.dataset.labelKey] = el.textContent?.trim() || '';
     });
     document.querySelectorAll('[data-server-key]').forEach(sel => {
         payload[sel.dataset.serverKey] = sel.value;
@@ -3861,26 +3826,6 @@ async function saveDailyServer() {
     }, { onConflict: 'info_date,company_id' });
     if (error) return showToast(error.message, 'denied');
     dailyServerCache[currentDailyDate] = payload;
-    if (isManager() && labelEdits.length) {
-        for (const edit of labelEdits) {
-            const sec = dailySections.find(s => s.key === edit.sectionKey);
-            if (!sec || !sec.id) continue;
-            const idx = sec.fields.findIndex(f => fieldSlug(f) === edit.slug);
-            if (idx === -1) continue;
-            const newFields = [...sec.fields];
-            newFields[idx] = edit.newLabel;
-            const { error: secErr } = await sb
-                .from('daily_server_sections')
-                .update({ field_names: newFields })
-                .eq('id', sec.id);
-            if (secErr) {
-                console.error('Could not update section defaults:', secErr);
-                showToast('Day saved, but could not update default label: ' + secErr.message, 'warning');
-            } else {
-                sec.fields = newFields;
-            }
-        }
-    }
     $('popupOverlay').classList.remove('active');
     $('dailyServerPopup').classList.remove('active');
     renderCalendar();
@@ -5811,11 +5756,13 @@ $('printScheduleBtn').addEventListener('click', () => window.print());
 $('repeatSelect').addEventListener('change', syncNthWeekdayVisibility);
 $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
 $('closePublishConflictBtn').addEventListener('click', closePublishConflictPopup);
-$('manageDailySectionsBtn').addEventListener('click', openDailySectionManager);
-$('addDailySectionBtn').addEventListener('click', addDailySectionDraft);
-$('cancelDailySectionManageBtn').addEventListener('click', closeDailySectionManagerPopup);
-$('saveDailySectionManageBtn').addEventListener('click', saveDailySectionDefinitions);
-$('dailySectionManageList').addEventListener('click', handleDailySectionManagerClick);
+$('manageDailyTasksBtn').addEventListener('click', () => openDailyServerPopup(
+    $('dailyServerManageDate')?.value || ymd(today)
+));
+$('dailyServerManageDate').addEventListener('change', () => {
+    const date = $('dailyServerManageDate').value;
+    if (date) openDailyServerPopup(date);
+});
 $('coveragePublishBtn').addEventListener('click', () => {
     const cb = coveragePublishCallback;
     if (cb) cb();
