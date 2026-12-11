@@ -1145,7 +1145,7 @@ td.shift-cell.unavail-conflict-hover {
 </div>
 
         <div class="schedule-group">
-            <div class="schedule-group-header foh"><i class="fas fa-concierge-bell"></i> Front of House · Servers</div>
+            <div class="schedule-group-header foh"><i class="fas fa-concierge-bell"></i> <span id="fohGroupHeading">Front of House · Servers</span></div>
             <div class="table-scroll-wrap">
                 <table class="shifts-table" id="fohShiftsTable">
                     <thead><tr><th>Employee</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead>
@@ -1156,7 +1156,7 @@ td.shift-cell.unavail-conflict-hover {
         </div>
 
         <div class="schedule-group">
-            <div class="schedule-group-header boh"><i class="fas fa-utensils"></i> Back of House · Cooks</div>
+            <div class="schedule-group-header boh"><i class="fas fa-utensils"></i> <span id="bohGroupHeading">Back of House · Cooks</span></div>
             <div class="table-scroll-wrap">
                 <table class="shifts-table" id="bohShiftsTable">
                     <thead><tr><th>Employee</th><th>Mon</th><th>Tue</th><th>Wed</th><th>Thu</th><th>Fri</th><th>Sat</th><th>Sun</th></tr></thead>
@@ -1212,8 +1212,8 @@ td.shift-cell.unavail-conflict-hover {
                 </select>
             </div>
             <div class="invite-row">
-                <label class="invite-role-chk"><input type="checkbox" id="inviteFohChk" checked> <i class="fas fa-concierge-bell"></i> Server (FOH)</label>
-                <label class="invite-role-chk"><input type="checkbox" id="inviteBohChk"> <i class="fas fa-utensils"></i> Cook (BOH)</label>
+                <label class="invite-role-chk"><input type="checkbox" id="inviteFohChk" checked> <i class="fas fa-concierge-bell"></i> <span id="inviteFohName">Server (FOH)</span></label>
+                <label class="invite-role-chk"><input type="checkbox" id="inviteBohChk"> <i class="fas fa-utensils"></i> <span id="inviteBohName">Cook (BOH)</span></label>
             </div>
             <div style="margin-bottom:10px;">
                 <button class="btn-small btn-invite" id="sendInviteBtn" style="width:100%;justify-content:center;">
@@ -1266,14 +1266,18 @@ td.shift-cell.unavail-conflict-hover {
             </button>
         </div>
 
+        <div class="panel-card" id="scheduleRolesSettingsCard" style="grid-column:1 / -1;">
+            <div class="panel-header"><h3><i class="fas fa-list"></i> Schedule roles</h3></div>
+            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Change group names, headings and schedule positions. Renaming a position also changes saved shifts. Uncheck a position to remove it from new schedules without deleting old shifts.</p>
+            <div id="scheduleRolesSettings"></div>
+            <button class="btn-small" id="saveScheduleRolesBtn" type="button">Save schedule roles</button>
+        </div>
       <div class="panel-card" style="grid-column:1 / -1;">
     <div class="panel-header">
         <h3><i class="fas fa-users-cog"></i> Employee roles &amp; contact</h3>
         <button class="btn-small btn-outline" id="viewDeletedUsersBtn"><i class="fas fa-user-slash"></i> Deleted users</button>
     </div>
-            <p style="font-size:0.8rem; color:#5b746a; margin-bottom:10px;">
-                Toggle FOH (Server) / BOH (Cook). When both are checked the job title becomes Cook/Server.
-            </p>
+            <p style="font-size:0.8rem; color:#5b746a; margin-bottom:10px;">Choose which schedule groups each employee can work in.</p>
             <div id="employeeRolesList"></div>
         </div>
     </div>
@@ -1494,7 +1498,7 @@ td.shift-cell.unavail-conflict-hover {
 </div>
 
 <div class="daily-server-popup" id="dailyServerPopup">
-    <h3><i class="fas fa-clipboard-list"></i> Daily server assignments</h3>
+    <h3><i class="fas fa-clipboard-list"></i> Daily <span id="dailyGroupName">server</span> assignments</h3>
     <p id="dailyServerDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
     <div id="dailyServerSections"></div>
     <div class="popup-actions">
@@ -1504,7 +1508,7 @@ td.shift-cell.unavail-conflict-hover {
     </div>
 </div>
 <div class="daily-section-manager-popup" id="dailySectionManagerPopup">
-    <h3><i class="fas fa-list"></i> Manage daily server sections</h3>
+    <h3><i class="fas fa-list"></i> Manage daily assignment sections</h3>
     <p style="font-size:.78rem;color:#5b746a;margin-bottom:12px;">Rename sections, add or remove fields, and create sections for future daily assignments.</p>
     <div id="dailySectionManageList"></div>
     <div class="popup-actions">
@@ -1572,9 +1576,9 @@ td.shift-cell.unavail-conflict-hover {
 <div class="staffing-settings-popup" id="staffingSettingsPopup">
     <h3><i class="fas fa-sliders-h"></i> Minimum staffing per day</h3>
     <p style="font-size:.8rem;color:#5b746a;margin-bottom:14px;">Set how many people you need scheduled each day. The understaffed warning uses these numbers.</p>
-    <label>Minimum FOH (Servers) per day</label>
+    <label id="minFohLabel">Minimum FOH (Servers) per day</label>
     <input type="number" id="minFohInput" min="0" max="99" value="7">
-    <label>Minimum BOH (Cooks) per day</label>
+    <label id="minBohLabel">Minimum BOH (Cooks) per day</label>
     <input type="number" id="minBohInput" min="0" max="99" value="2">
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelStaffingSettingsBtn">Cancel</button>
@@ -1807,26 +1811,48 @@ function isFeatureEnabled(key) {
     return !FEATURE_FLAG_KEYS.includes(key) || companyFeatures[key] !== false;
 }
 
+const DEFAULT_SCHEDULE_ROLES = {
+    fohName: 'Server', bohName: 'Cook',
+    fohTitle: 'Front of House · Servers', bohTitle: 'Back of House · Cooks',
+    roles: [
+        { id: 'server', group: 'foh', label: 'Server', active: true, aliases: [] },
+        { id: 'server-prep', group: 'foh', label: 'Server/Prep', active: true, aliases: [] },
+        { id: 'server-training', group: 'foh', label: 'Server Training', active: true, aliases: [] },
+        { id: 'server-trainee', group: 'foh', label: 'Server Trainee', active: true, aliases: [] },
+        { id: 'cook', group: 'boh', label: 'Cook', active: true, aliases: [] },
+        { id: 'line-cook', group: 'boh', label: 'Line Cook', active: true, aliases: [] },
+        { id: 'line-cook-cook', group: 'boh', label: 'Line Cook/Cook', active: true, aliases: [] },
+        { id: 'prep-cook', group: 'boh', label: 'Prep Cook', active: true, aliases: [] },
+        { id: 'cook-training', group: 'boh', label: 'Cook Training', active: true, aliases: [] },
+        { id: 'cook-trainee', group: 'boh', label: 'Cook Trainee', active: true, aliases: [] }
+    ]
+};
+let scheduleRoleSettings = structuredClone(DEFAULT_SCHEDULE_ROLES);
+let scheduleRoleRevision = 0;
+let scheduleRoleDraft = null;
+function findScheduleRole(pos) {
+    const key = String(pos || '').trim().toLowerCase();
+    return scheduleRoleSettings.roles.find(role =>
+        [role.label, ...(role.aliases || [])].some(name => name.trim().toLowerCase() === key)
+    );
+}
+function canonicalPosition(pos) {
+    return findScheduleRole(pos)?.label || pos;
+}
 function groupForPosition(pos) {
-    const p = String(pos || '').toLowerCase().trim();
-    if (p === 'server' || p === 'server/prep' || p === 'Server Training'| p === 'Server Trainee') return 'foh';
-    if (p === 'cook' || p === 'prep cook' || p === 'Cook Training' || p === 'Cook Trainee' || p === 'line cook' || p === 'line cook/cook') return 'boh';
-    return 'foh';
+    return findScheduleRole(pos)?.group || 'foh';
 }
 function jobTitleFromTypes(types) {
     const hasFoh = types.includes('foh');
     const hasBoh = types.includes('boh');
-    if (hasFoh && hasBoh) return 'Cook/Server';
-    if (hasBoh) return 'Cook';
-    if (hasFoh) return 'Server';
+    if (hasFoh && hasBoh) return `${scheduleRoleSettings.bohName}/${scheduleRoleSettings.fohName}`;
+    if (hasBoh) return scheduleRoleSettings.bohName;
+    if (hasFoh) return scheduleRoleSettings.fohName;
     return '';
 }
 function positionOptionsForTypes(types) {
-    const hasFoh = types.includes('foh');
-    const hasBoh = types.includes('boh');
-    if (hasFoh && hasBoh) return ['Cook', 'Server', 'Server/Prep', 'Prep Cook', 'Line Cook', 'Line Cook/Cook', 'Cook Training', 'Cook Trainee', 'Server Training', 'Server Trainee'];
-    if (hasBoh) return ['Cook', 'Line Cook', 'Line Cook/Cook', 'Prep Cook', 'Cook Training', 'Cook Trainee'];
-    return ['Server', 'Server/Prep','Server Training','Server Trainee'];
+    return scheduleRoleSettings.roles.filter(role => role.active && types.includes(role.group))
+        .map(role => role.label);
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], announcements = [], announcementsChannel = null, todayShift = null, tomorrowShift = null;
@@ -1967,6 +1993,7 @@ function restoreOfflineUser(userId) {
     if (cache.companyTimezone) updateCompanyTimezone(cache.companyTimezone);
     companyFeatures = cache.companyFeatures && typeof cache.companyFeatures === 'object'
         ? cache.companyFeatures : {};
+    scheduleRoleSettings = cache.scheduleRoleSettings || structuredClone(DEFAULT_SCHEDULE_ROLES);
     currentUser = {
         ...cache.user,
         email: '',
@@ -2002,6 +2029,7 @@ function cacheOfflineUser() {
     cache.companyId = currentUser.companyId;
     cache.companyTimezone = companyTimezone;
     cache.companyFeatures = companyFeatures;
+    cache.scheduleRoleSettings = scheduleRoleSettings;
     const companyName = $('companyNameDisplay')?.innerText;
     if (companyName) cache.companyName = companyName;
     writeOfflineCache(currentUser.id, cache);
@@ -2310,6 +2338,8 @@ async function handleSignedIn(session) {
     companyFeatures = savedCompanySettings?.companyFeatures &&
         typeof savedCompanySettings.companyFeatures === 'object'
         ? savedCompanySettings.companyFeatures : {};
+    scheduleRoleSettings = savedCompanySettings?.scheduleRoleSettings || structuredClone(DEFAULT_SCHEDULE_ROLES);
+    scheduleRoleRevision = 0;
     restorePendingScheduleDrafts(p.id);
     cacheOfflineUser();
     loginMsg('');
@@ -2361,6 +2391,9 @@ async function handleAuthChange(event, session) {
         clearOfflineScheduleMode();
         currentUser = null;
         companyFeatures = {};
+        scheduleRoleSettings = structuredClone(DEFAULT_SCHEDULE_ROLES);
+        scheduleRoleRevision = 0;
+        scheduleRoleDraft = null;
         announcements = [];
         showLoginForm();
     }
@@ -2899,6 +2932,154 @@ async function loadCompanyFeatures() {
         ? data.features : {};
     cacheOfflineUser();
 }
+function normalizePendingRoleNames() {
+    pendingWeeks.forEach(draft => {
+        [draft.shifts, draft.base].filter(Boolean).forEach(employeeDays => {
+            Object.values(employeeDays).forEach(days => days.forEach(day => day.forEach(shift => {
+                shift.position = canonicalPosition(shift.position);
+            })));
+        });
+    });
+    persistPendingScheduleDrafts();
+}
+async function loadScheduleRoleSettings() {
+    if (!currentUser?.companyId) return true;
+    const { data, error } = await sb.from('company_role_config')
+        .select('settings, revision').eq('company_id', currentUser.companyId).maybeSingle();
+    if (error) {
+        console.error('Could not load schedule roles:', error);
+        showToast('Could not load schedule roles: ' + error.message, 'denied');
+        return false;
+    }
+    scheduleRoleSettings = data?.settings || structuredClone(DEFAULT_SCHEDULE_ROLES);
+    scheduleRoleRevision = data?.revision || 0;
+    scheduleRoleDraft = null;
+    normalizePendingRoleNames();
+    cacheOfflineUser();
+    return true;
+}
+function renderScheduleRoleLabels() {
+    $('fohGroupHeading').textContent = scheduleRoleSettings.fohTitle;
+    $('bohGroupHeading').textContent = scheduleRoleSettings.bohTitle;
+    $('inviteFohName').textContent = scheduleRoleSettings.fohName;
+    $('inviteBohName').textContent = scheduleRoleSettings.bohName;
+    $('dailyGroupName').textContent = scheduleRoleSettings.fohName;
+    $('minFohLabel').textContent = `Minimum ${scheduleRoleSettings.fohName} per day`;
+    $('minBohLabel').textContent = `Minimum ${scheduleRoleSettings.bohName} per day`;
+}
+function renderScheduleRolesSettings() {
+    if (!isManager()) return;
+    scheduleRoleDraft = structuredClone(scheduleRoleSettings);
+    drawScheduleRolesSettings();
+}
+function drawScheduleRolesSettings() {
+    const groups = [
+        { key: 'foh', name: 'fohName', title: 'fohTitle' },
+        { key: 'boh', name: 'bohName', title: 'bohTitle' }
+    ];
+    $('scheduleRolesSettings').innerHTML = groups.map(group => `
+        <div class="daily-section-editor" data-role-group="${group.key}">
+            <label>Group name <input type="text" maxlength="80" data-group-name="${group.name}" value="${esc(scheduleRoleDraft[group.name])}"></label>
+            <label>Schedule heading <input type="text" maxlength="80" data-group-name="${group.title}" value="${esc(scheduleRoleDraft[group.title])}"></label>
+            <p style="font-size:.75rem;margin:8px 0;">Schedule positions (uncheck to retire)</p>
+            ${scheduleRoleDraft.roles.map((role, index) => role.group !== group.key ? '' : `
+                <div class="daily-field-editor" data-role-index="${index}">
+                    <label><input type="checkbox" class="schedule-role-active" ${role.active ? 'checked' : ''}> Active</label>
+                    <input type="text" maxlength="60" class="schedule-role-label" aria-label="Position name" value="${esc(role.label)}">
+                    ${scheduleRoleSettings.roles.some(saved => saved.id === role.id) ? '' :
+                        `<button type="button" class="btn-small btn-outline" data-remove-schedule-role="${index}">Remove</button>`}
+                </div>
+            `).join('')}
+            <button type="button" class="btn-small btn-outline" data-add-schedule-role="${group.key}">Add position</button>
+        </div>
+    `).join('');
+}
+function syncScheduleRoleDraft() {
+    $('scheduleRolesSettings').querySelectorAll('[data-group-name]').forEach(input => {
+        scheduleRoleDraft[input.dataset.groupName] = input.value.trim();
+    });
+    $('scheduleRolesSettings').querySelectorAll('[data-role-index]').forEach(row => {
+        const role = scheduleRoleDraft.roles[Number(row.dataset.roleIndex)];
+        role.label = row.querySelector('.schedule-role-label').value.trim();
+        role.active = row.querySelector('.schedule-role-active').checked;
+    });
+}
+function handleScheduleRoleSettingsClick(event) {
+    const removeButton = event.target.closest('[data-remove-schedule-role]');
+    if (removeButton && isManager()) {
+        syncScheduleRoleDraft();
+        const index = Number(removeButton.dataset.removeScheduleRole);
+        if (!scheduleRoleSettings.roles.some(role => role.id === scheduleRoleDraft.roles[index]?.id)) {
+            scheduleRoleDraft.roles.splice(index, 1);
+        }
+        drawScheduleRolesSettings();
+        return;
+    }
+    const button = event.target.closest('[data-add-schedule-role]');
+    if (!button || !isManager()) return;
+    syncScheduleRoleDraft();
+    scheduleRoleDraft.roles.push({
+        id: crypto.randomUUID(), group: button.dataset.addScheduleRole,
+        label: '', active: true, aliases: []
+    });
+    drawScheduleRolesSettings();
+}
+async function saveScheduleRoleSettings() {
+    if (!isManager()) return showToast('Only managers can manage schedule roles', 'denied');
+    syncScheduleRoleDraft();
+    for (const group of ['foh', 'boh']) {
+        const nameKey = `${group}Name`, titleKey = `${group}Title`;
+        const oldName = scheduleRoleSettings[nameKey];
+        const oldRole = scheduleRoleSettings.roles.find(role =>
+            role.group === group && role.label.toLowerCase() === oldName.toLowerCase()
+        );
+        const newRole = oldRole && scheduleRoleDraft.roles.find(role => role.id === oldRole.id);
+        if (newRole && newRole.label !== oldRole.label && scheduleRoleDraft[nameKey] === oldName) {
+            scheduleRoleDraft[nameKey] = newRole.label;
+        } else if (newRole && scheduleRoleDraft[nameKey] !== oldName && newRole.label === oldRole.label) {
+            newRole.label = scheduleRoleDraft[nameKey];
+        }
+        if (scheduleRoleDraft[nameKey] !== oldName &&
+            scheduleRoleDraft[titleKey] === scheduleRoleSettings[titleKey] &&
+            (scheduleRoleSettings[titleKey] === DEFAULT_SCHEDULE_ROLES[titleKey] ||
+             scheduleRoleSettings[titleKey] === oldName)) {
+            scheduleRoleDraft[titleKey] = scheduleRoleDraft[nameKey];
+        }
+    }
+    const names = ['fohName', 'bohName', 'fohTitle', 'bohTitle'];
+    if (names.some(key => !scheduleRoleDraft[key]) || scheduleRoleDraft.roles.some(role => !role.label)) {
+        return showToast('Every group and position needs a name', 'warning');
+    }
+    if (scheduleRoleDraft.fohName.toLowerCase() === scheduleRoleDraft.bohName.toLowerCase()) {
+        return showToast('The two group names must be different', 'warning');
+    }
+    for (const group of ['foh', 'boh']) {
+        if (!scheduleRoleDraft.roles.some(role => role.group === group && role.active)) {
+            return showToast('Keep at least one active position in each group', 'warning');
+        }
+    }
+    const labels = scheduleRoleDraft.roles.map(role => role.label.toLowerCase());
+    if (new Set(labels).size !== labels.length) return showToast('Position names must be unique', 'warning');
+    const button = $('saveScheduleRolesBtn');
+    button.disabled = true;
+    const { data, error } = await sb.rpc('save_schedule_roles', {
+        p_company_id: currentUser.companyId, p_revision: scheduleRoleRevision, p_settings: scheduleRoleDraft
+    });
+    button.disabled = false;
+    if (error) return showToast('Could not save schedule roles: ' + error.message, 'denied');
+    scheduleRoleSettings = data.settings;
+    scheduleRoleRevision = data.revision;
+    normalizePendingRoleNames();
+    cacheOfflineUser();
+    renderScheduleRoleLabels();
+    renderScheduleRolesSettings();
+    if (!await loadEmployees()) return;
+    if (!await loadWeekShifts()) return;
+    renderSchedule();
+    renderEmployeeRolesPanel();
+    renderCalendar();
+    showToast('Schedule roles saved', 'success');
+}
 async function loadWeeklyReportSettings() {
     if (!isManagerOrAssistant() || !currentUser?.companyId || !isFeatureEnabled('weekly_reports')) return;
     const { data, error } = await sb.from('weekly_report_settings')
@@ -3307,6 +3488,9 @@ function applyRoleUI() {
     $('weeklyReportSettingsCard').style.display = m && isFeatureEnabled('weekly_reports') ? '' : 'none';
     const brandingCard = $('companyBrandingSettingsCard');
     if (brandingCard) brandingCard.style.display = isManager() ? '' : 'none';
+    $('scheduleRolesSettingsCard').style.display = isManager() ? '' : 'none';
+    renderScheduleRoleLabels();
+    if (!scheduleRoleDraft) renderScheduleRolesSettings();
     $('manualNotifyBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
     $('manualSmsBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
     const hideMobileDayView = !isFeatureEnabled('mobile_day_view') &&
@@ -3428,7 +3612,7 @@ function renderCalendar() {
         html += `<div class="cal-day ${evs.length ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}">
             ${dotsHtml}
             <span class="day-number">${d}</span>${title}
-            ${canSee ? `<button class="daily-server-square ${hasInfo ? 'filled' : ''}" data-daily-date="${dateKey}" title="Daily server assignments"><i class="fas fa-plus"></i></button>` : ''}
+            ${canSee ? `<button class="daily-server-square ${hasInfo ? 'filled' : ''}" data-daily-date="${dateKey}" title="Daily assignments"><i class="fas fa-plus"></i></button>` : ''}
         </div>`;
     }
     $('calendarGrid').innerHTML = html;
@@ -3605,7 +3789,7 @@ async function loadDailySectionDefinitions() {
         .order('sort_order', { ascending: true });
     if (error) {
         console.error('Could not load daily server section definitions:', error);
-        showToast('Could not load daily server sections: ' + error.message, 'warning');
+        showToast('Could not load daily assignment sections: ' + error.message, 'warning');
         dailySections = FALLBACK_SECTIONS.map(s => ({ ...s, fields: [...s.fields] }));
         return false;
     }
@@ -3648,8 +3832,8 @@ function renderDailySectionManager() {
     `).join('');
 }
 function openDailySectionManager() {
-    if (!isManager()) return showToast('Only managers can manage daily server sections', 'denied');
-    if (!isFeatureEnabled('daily_server_sections')) return showToast('Daily server sections are disabled for this company', 'denied');
+    if (!isManager()) return showToast('Only managers can manage daily assignment sections', 'denied');
+    if (!isFeatureEnabled('daily_server_sections')) return showToast('Daily assignment sections are disabled for this company', 'denied');
     dailySectionDraft = dailySections.map(section => ({
         id: section.id || null,
         key: section.key,
@@ -3713,8 +3897,8 @@ function normalizeDailyName(name) {
     return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 async function saveDailySectionDefinitions() {
-    if (!isManager()) return showToast('Only managers can manage daily server sections', 'denied');
-    if (!isFeatureEnabled('daily_server_sections')) return showToast('Daily server sections are disabled for this company', 'denied');
+    if (!isManager()) return showToast('Only managers can manage daily assignment sections', 'denied');
+    if (!isFeatureEnabled('daily_server_sections')) return showToast('Daily assignment sections are disabled for this company', 'denied');
     const editors = Array.from($('dailySectionManageList').querySelectorAll('[data-section-index]'));
     const proposed = [];
     const seenKeys = new Set();
@@ -3740,7 +3924,7 @@ async function saveDailySectionDefinitions() {
         seenLabels.add(normalizedLabel);
         proposed.push({ id: draftSection.id, key, label, fields });
     }
-    if (!proposed.length) return showToast('Keep at least one daily server section', 'warning');
+    if (!proposed.length) return showToast('Keep at least one daily assignment section', 'warning');
     if (!currentUser?.companyId) return showToast('Cannot save sections without a company profile', 'denied');
 
     const currentDayValues = {};
@@ -3766,7 +3950,7 @@ async function saveDailySectionDefinitions() {
                 default_servers: {}
             });
         if (result.error) {
-            return showToast('Could not save daily server sections: ' + result.error.message, 'denied');
+            return showToast('Could not save daily assignment sections: ' + result.error.message, 'denied');
         }
     }
 
@@ -3791,7 +3975,7 @@ async function saveDailySectionDefinitions() {
             }
         });
     }
-    showToast('Daily server sections saved', 'success');
+    showToast('Daily assignment sections saved', 'success');
 }
 async function preloadDailyServerForMonth(year, month) {
     if (!isManagerOrAssistant() || !currentUser?.companyId) return;
@@ -3831,7 +4015,7 @@ function openDailyServerPopup(dateStr) {
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
                     <select data-server-key="${esc(serverKey)}">
-                        <option value="">— select server —</option>
+                        <option value="">— select employee —</option>
                         ${(() => {
                             const savedStillValid = servers.some(s => s.name === serverVal);
                             const extraOption = serverVal && !savedStillValid
@@ -4283,7 +4467,8 @@ function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
     const shifts = getEffectiveShifts(emp, dayIdx);
     const shift = shiftIdx !== null && shiftIdx !== undefined ? shifts[shiftIdx] : null;
     const posSelect = $('shiftPosition');
-    const opts = positionOptionsForTypes(emp.types || []);
+    const opts = positionOptionsForTypes([editingGroupKey]);
+    if (shift && !opts.includes(canonicalPosition(shift.position))) opts.push(canonicalPosition(shift.position));
     posSelect.innerHTML = opts.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
     const listEl = $('shiftListEditor');
     if (shifts.length > 1) {
@@ -4301,7 +4486,7 @@ function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
         $('shiftEditorTitle').innerText = 'Edit shift (pending)';
         $('shiftStart').value = shift.start;
         $('shiftEnd').value = shift.end;
-        if (opts.includes(shift.position)) posSelect.value = shift.position;
+        if (opts.includes(canonicalPosition(shift.position))) posSelect.value = canonicalPosition(shift.position);
         $('deleteShiftBtn').style.display = 'inline-flex';
     } else {
         $('shiftEditorTitle').innerText = 'Add shift (pending)';
@@ -4450,12 +4635,12 @@ function findCoverageShortfalls() {
         const issues = [];
         const suggestions = [];
         if (foh < minFoh) {
-            issues.push(`${foh}/${minFoh} FOH`);
-            suggestions.push({ group: 'FOH', names: findAvailableEmployeesForDay('foh', d, dateObj) });
+            issues.push(`${foh}/${minFoh} ${scheduleRoleSettings.fohName}`);
+            suggestions.push({ group: scheduleRoleSettings.fohName, names: findAvailableEmployeesForDay('foh', d, dateObj) });
         }
         if (boh < minBoh) {
-            issues.push(`${boh}/${minBoh} BOH`);
-            suggestions.push({ group: 'BOH', names: findAvailableEmployeesForDay('boh', d, dateObj) });
+            issues.push(`${boh}/${minBoh} ${scheduleRoleSettings.bohName}`);
+            suggestions.push({ group: scheduleRoleSettings.bohName, names: findAvailableEmployeesForDay('boh', d, dateObj) });
         }
         if (issues.length) shortfalls.push({ label, issues, suggestions });
     }
@@ -4491,7 +4676,7 @@ function openCoveragePopup(shortfalls, onPublishAnyway) {
             `).join('')}
         </div>
     `).join('');
-    $('coverageMinLine').innerHTML = `Minimums: <strong>${staffingMinimums.foh} FOH</strong> and <strong>${staffingMinimums.boh} BOH</strong> per day.`;
+    $('coverageMinLine').innerHTML = `Minimums: <strong>${staffingMinimums.foh} ${esc(scheduleRoleSettings.fohName)}</strong> and <strong>${staffingMinimums.boh} ${esc(scheduleRoleSettings.bohName)}</strong> per day.`;
     $('popupOverlay').classList.add('active');
     $('coveragePopup').classList.add('active');
 }
@@ -4632,8 +4817,8 @@ async function saveStaffingSettings() {
     if (!isManager()) return showToast('Only managers can change staffing minimums', 'denied');
     const foh = parseInt($('minFohInput').value, 10);
     const boh = parseInt($('minBohInput').value, 10);
-    if (!Number.isFinite(foh) || foh < 0 || foh > 99) return showToast('FOH minimum must be between 0 and 99', 'warning');
-    if (!Number.isFinite(boh) || boh < 0 || boh > 99) return showToast('BOH minimum must be between 0 and 99', 'warning');
+    if (!Number.isFinite(foh) || foh < 0 || foh > 99) return showToast(`${scheduleRoleSettings.fohName} minimum must be between 0 and 99`, 'warning');
+    if (!Number.isFinite(boh) || boh < 0 || boh > 99) return showToast(`${scheduleRoleSettings.bohName} minimum must be between 0 and 99`, 'warning');
     const { error } = await sb.from('company_settings').upsert({
         company_id: currentUser.companyId,
         min_foh_per_day: foh,
@@ -4644,7 +4829,7 @@ async function saveStaffingSettings() {
     if (error) return showToast('Could not save minimums: ' + error.message, 'denied');
     staffingMinimums = { foh, boh };
     closeStaffingSettings();
-    showToast(`Minimums set to ${foh} FOH / ${boh} BOH per day`, 'success');
+    showToast(`Minimums set to ${foh} ${scheduleRoleSettings.fohName} / ${boh} ${scheduleRoleSettings.bohName} per day`, 'success');
 }
 function openLunchSettings() {
     if (!isManager()) return showToast('Only managers can change lunch reminders', 'denied');
@@ -5208,8 +5393,8 @@ function renderEmployeeRolesPanel() {
 
         return `<div class="role-row" data-emp="${emp.id}">
             <div class="role-toggles">
-                <label><input type="checkbox" data-type="foh" ${types.includes('foh') ? 'checked' : ''}> FOH (Server)</label>
-                <label><input type="checkbox" data-type="boh" ${types.includes('boh') ? 'checked' : ''}> BOH (Cook)</label>
+                <label><input type="checkbox" data-type="foh" ${types.includes('foh') ? 'checked' : ''}> ${esc(scheduleRoleSettings.fohName)}</label>
+                <label><input type="checkbox" data-type="boh" ${types.includes('boh') ? 'checked' : ''}> ${esc(scheduleRoleSettings.bohName)}</label>
             </div>
             <div class="role-person">
                 <span class="role-name">${esc(emp.name)}</span>
@@ -5238,7 +5423,7 @@ function renderEmployeeRolesPanel() {
                 const types = [...row.querySelectorAll('input[type="checkbox"]')]
                     .filter(x => x.checked).map(x => x.dataset.type);
                 if (!types.length) {
-                    showToast('Employee must have at least one role (FOH or BOH)', 'denied');
+                    showToast('Employee must have at least one schedule group', 'denied');
                     cb.checked = true;
                     return;
                 }
@@ -5476,7 +5661,7 @@ async function sendInvite() {
     if (!lastName)  return showToast('Enter a last name', 'warning');
     if (!email)     return showToast('Enter an email address', 'warning');
     if (!phone)     return showToast('Enter a phone number (for SMS)', 'warning');
-    if (!types.length) return showToast('Pick at least one role: Server or Cook', 'denied');
+    if (!types.length) return showToast('Pick at least one schedule group', 'denied');
     const job = jobTitleFromTypes(types);
     const name = `${firstName} ${lastName}`.trim();
     const btn = $('sendInviteBtn');
@@ -5775,6 +5960,7 @@ async function rotateCalendarFeedLink() {
 async function initApp() {
     clearOfflineScheduleMode();
     subscribeToAnnouncementChanges();
+    if (!await loadScheduleRoleSettings()) return;
     const employeesLoaded = await loadEmployees();
     if (!employeesLoaded || offlineScheduleMode) return;
     await Promise.all([
@@ -5806,6 +5992,8 @@ $('repeatSelect').addEventListener('change', syncNthWeekdayVisibility);
 $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
 $('closePublishConflictBtn').addEventListener('click', closePublishConflictPopup);
 $('manageDailyTasksBtn').addEventListener('click', openDailySectionManager);
+$('saveScheduleRolesBtn').addEventListener('click', saveScheduleRoleSettings);
+$('scheduleRolesSettings').addEventListener('click', handleScheduleRoleSettingsClick);
 $('addDailySectionBtn').addEventListener('click', addDailySectionDraft);
 $('cancelDailySectionManageBtn').addEventListener('click', closeDailySectionManagerPopup);
 $('saveDailySectionManageBtn').addEventListener('click', saveDailySectionDefinitions);
