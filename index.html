@@ -36,6 +36,10 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .login-box .login-hint { text-align:center; font-size:.75rem; color:#7c9188; margin-top:16px; line-height:1.6; }
 .login-box .login-hint strong { color:#1e4a3b; }
 .top-bar { display:flex; justify-content:space-between; align-items:center; margin-bottom:18px; flex-wrap:wrap; gap:12px; }
+.manager-tabs { display:flex; gap:6px; padding:5px; background:#edf4f0; border:1px solid #cad9d2; border-radius:14px; margin-bottom:18px; width:fit-content; max-width:100%; }
+.manager-tabs button { border:0; border-radius:10px; padding:9px 18px; background:transparent; color:#38584b; font-size:.85rem; font-weight:600; cursor:pointer; }
+.manager-tabs button[aria-selected="true"] { background:var(--company-primary); color:#fff; }
+.manager-tabs button:focus-visible { outline:3px solid #d4a74c; outline-offset:2px; }
 .brand h1 { font-size:1.5rem; font-weight:600; letter-spacing:-.5px; color:#1e4a3b; }
 .brand span { font-weight:350; color:#6b7f78; font-size:.85rem; display:block; margin-top:2px; }
 .user-badge { display:flex; align-items:center; gap:10px; background:#edf4f0; padding:6px 14px; border-radius:60px; font-weight:500; border:1px solid #cad9d2; font-size:.85rem; flex-wrap:wrap; }
@@ -1074,6 +1078,12 @@ td.shift-cell.unavail-conflict-hover {
         </button>
     </section>
 
+    <div class="manager-tabs hidden" id="managerTabs" role="tablist" aria-label="Manager views">
+        <button id="scheduleTab" type="button" role="tab" aria-selected="true" aria-controls="scheduleTabPanel"><i class="fas fa-calendar-week"></i> Schedule</button>
+        <button id="managementTab" type="button" role="tab" aria-selected="false" aria-controls="managementTabPanel" tabindex="-1"><i class="fas fa-sliders-h"></i> Management</button>
+    </div>
+
+    <div id="scheduleTabPanel" role="tabpanel" aria-labelledby="scheduleTab">
 <div class="today-card hidden" id="todayCard">
     <div>
         <div class="today-label">Your schedule · Today</div>
@@ -1125,7 +1135,6 @@ td.shift-cell.unavail-conflict-hover {
 
     <div class="schedule-section">
         <div class="schedule-header-bar">
-            <button class="btn-small btn-outline" id="lunchSettingsBtn" style="display:none;"><i class="fas fa-utensils"></i> Lunch reminders</button>
     <h2 id="scheduleHeading"><i class="fas fa-calendar-week"></i> <span id="scheduleHeadingText">Weekly schedule</span></h2>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <label for="scheduleViewSelect" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">Schedule view</label>
@@ -1134,8 +1143,6 @@ td.shift-cell.unavail-conflict-hover {
                 <option value="day">Day view</option>
             </select>
             <button class="btn-small btn-outline" id="printScheduleBtn" type="button"><i class="fas fa-print"></i> Print</button>
-            <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" style="display:none;"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
-        <button class="btn-small btn-outline" id="staffingSettingsBtn" style="display:none;"><i class="fas fa-sliders-h"></i> Edit minimums</button>
         <div class="week-nav">
             <button id="prevWeekBtn"><i class="fas fa-chevron-left"></i></button>
             <span class="week-label" id="weekLabel">Apr 7 – Apr 13, 2025</span>
@@ -1183,16 +1190,26 @@ td.shift-cell.unavail-conflict-hover {
             <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Click or Enter to edit · drag to move · Alt+drag to duplicate · arrows navigate, Delete removes, 1–7 jump to day</span>
         </div>
     </div>
-
-    <div class="manager-panel-grid hidden" id="managerPanelGrid">
-        <div class="panel-card" id="managerTimeoffPanel">
-            <div class="panel-header">
-                <h3><i class="fas fa-clock"></i> Time-off requests</h3>
-                <span class="count-badge" id="timeoffCountBadge">0 pending</span>
-            </div>
-            <div id="timeoffRequestsList"><div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div></div>
+    <div class="panel-card" id="managerTimeoffPanel" style="display:none;margin-top:22px;">
+        <div class="panel-header">
+            <h3><i class="fas fa-clock"></i> Time-off requests</h3>
+            <span class="count-badge" id="timeoffCountBadge">0 pending</span>
         </div>
+        <div id="timeoffRequestsList"><div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div></div>
+    </div>
+    </div>
 
+    <div id="managementTabPanel" class="hidden" role="tabpanel" aria-labelledby="managementTab">
+    <div class="manager-panel-grid hidden" id="managerPanelGrid">
+        <div class="panel-card" id="scheduleCustomizationCard">
+            <div class="panel-header"><h3><i class="fas fa-sliders-h"></i> Schedule settings</h3></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button class="btn-small btn-outline" id="staffingSettingsBtn" type="button"><i class="fas fa-sliders-h"></i> Edit minimums</button>
+                <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" type="button"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
+                <button class="btn-small btn-outline" id="lunchSettingsBtn" type="button"><i class="fas fa-utensils"></i> Lunch reminders</button>
+                <button class="btn-small btn-outline" id="manageDailyTasksSettingsBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily assignments</button>
+            </div>
+        </div>
         <div class="panel-card">
             <div class="panel-header"><h3><i class="fas fa-user-plus"></i> Invite team</h3></div>
             <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Send a login link to new team members.</p>
@@ -1280,6 +1297,7 @@ td.shift-cell.unavail-conflict-hover {
             <p style="font-size:0.8rem; color:#5b746a; margin-bottom:10px;">Choose which schedule groups each employee can work in.</p>
             <div id="employeeRolesList"></div>
         </div>
+    </div>
     </div>
 </div>
 
@@ -1865,6 +1883,7 @@ function positionOptionsForTypes(types) {
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], announcements = [], announcementsChannel = null, todayShift = null, tomorrowShift = null;
+let activeManagerTab = 'schedule';
 const BROADCAST_COOLDOWN_MS = 60 * 1000;
 let broadcastInProgress = false;
 let editingAnnouncementId = null;
@@ -2403,6 +2422,7 @@ async function handleAuthChange(event, session) {
         scheduleRoleSettings = structuredClone(DEFAULT_SCHEDULE_ROLES);
         scheduleRoleRevision = 0;
         scheduleRoleDraft = null;
+        activeManagerTab = 'schedule';
         announcements = [];
         showLoginForm();
     }
@@ -3482,6 +3502,26 @@ function refreshShiftEditorConflict() {
 }
 
 /* ---------------- ROLE UI ---------------- */
+function setManagerTab(tab) {
+    const canManage = isManagerOrAssistant();
+    activeManagerTab = canManage && tab === 'management' ? 'management' : 'schedule';
+    const showManagement = canManage && activeManagerTab === 'management';
+    $('managerTabs').classList.toggle('hidden', !canManage);
+    $('scheduleTabPanel').classList.toggle('hidden', showManagement);
+    $('managementTabPanel').classList.toggle('hidden', !showManagement);
+    if (canManage) {
+        $('scheduleTabPanel').setAttribute('role', 'tabpanel');
+        $('scheduleTabPanel').setAttribute('aria-labelledby', 'scheduleTab');
+    } else {
+        $('scheduleTabPanel').removeAttribute('role');
+        $('scheduleTabPanel').removeAttribute('aria-labelledby');
+    }
+    for (const [id, selected] of [['scheduleTab', !showManagement], ['managementTab', showManagement]]) {
+        $(id).setAttribute('aria-selected', String(selected));
+        $(id).tabIndex = selected ? 0 : -1;
+    }
+    if (!showManagement) adjustCalendarFontSizes();
+}
 function applyRoleUI() {
     const m = isManagerOrAssistant();
     const scheduleManager = canEditSchedule();
@@ -3504,6 +3544,7 @@ function applyRoleUI() {
     if ($('requestTimeOffBtn'))        $('requestTimeOffBtn').style.display = timeoffEnabled ? 'inline-flex' : 'none';
     if ($('requestUnavailabilityBtn')) $('requestUnavailabilityBtn').style.display = timeoffEnabled ? 'inline-flex' : 'none';
     $('managerPanelGrid').classList.toggle('hidden', !m);
+    setManagerTab(activeManagerTab);
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
     $('managerTimeoffPanel').style.display = m && timeoffEnabled ? '' : 'none';
     $('myTimeoffPanel').classList.toggle('hidden', currentUser?.role !== 'employee' || !timeoffEnabled);
@@ -3511,6 +3552,9 @@ function applyRoleUI() {
     const brandingCard = $('companyBrandingSettingsCard');
     if (brandingCard) brandingCard.style.display = isManager() ? '' : 'none';
     $('scheduleRolesSettingsCard').style.display = isManager() ? '' : 'none';
+    $('scheduleCustomizationCard').style.display = isManager() ? '' : 'none';
+    $('manageDailyTasksSettingsBtn').style.display =
+        isManager() && isFeatureEnabled('daily_server_sections') ? 'inline-flex' : 'none';
     renderScheduleRoleLabels();
     if (!scheduleRoleDraft) renderScheduleRolesSettings();
     $('manualNotifyBtn').style.display = m && isFeatureEnabled('team_broadcasts') ? '' : 'none';
@@ -3984,7 +4028,7 @@ async function saveDailySectionDefinitions() {
         if (error) return showToast('Sections were partly saved, but a removed section could not be deleted: ' + error.message, 'denied');
     }
 
-    const dateToReopen = currentDailyDate;
+    const dateToReopen = $('dailyServerPopup').classList.contains('active') ? currentDailyDate : null;
     if (!await loadDailySectionDefinitions()) return;
     closeDailySectionManagerPopup();
     if (dateToReopen) {
@@ -5706,6 +5750,7 @@ function closeDeletedUsersPopup() {
     $('deletedUsersPopup').classList.remove('active');
 }
 function focusInviteForm() {
+    setManagerTab('management');
     const input = $('inviteFirstNameInput');
     input.scrollIntoView({ behavior: 'smooth', block: 'center' });
     input.focus({ preventScroll: true });
@@ -6058,6 +6103,16 @@ async function initApp() {
 $('fohShiftsTableBody').addEventListener('keydown', handleScheduleGridKeydown);
 $('bohShiftsTableBody').addEventListener('keydown', handleScheduleGridKeydown);
 $('scheduleViewSelect').addEventListener('change', applyScheduleView);
+$('scheduleTab').addEventListener('click', () => setManagerTab('schedule'));
+$('managementTab').addEventListener('click', () => setManagerTab('management'));
+$('managerTabs').addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const tab = event.key === 'Home' ? 'schedule' : event.key === 'End' ? 'management'
+        : activeManagerTab === 'schedule' ? 'management' : 'schedule';
+    setManagerTab(tab);
+    $(tab === 'schedule' ? 'scheduleTab' : 'managementTab').focus();
+});
 initializeScheduleView();
 $('printScheduleBtn').addEventListener('click', () => window.print());
 $('repeatSelect').addEventListener('change', syncNthWeekdayVisibility);
@@ -6070,6 +6125,7 @@ $('weeklyHoursPublishBtn').addEventListener('click', () => {
     if (callback) callback();
 });
 $('manageDailyTasksBtn').addEventListener('click', openDailySectionManager);
+$('manageDailyTasksSettingsBtn').addEventListener('click', openDailySectionManager);
 $('saveScheduleRolesBtn').addEventListener('click', saveScheduleRoleSettings);
 $('scheduleRolesSettings').addEventListener('click', handleScheduleRoleSettingsClick);
 $('addDailySectionBtn').addEventListener('click', addDailySectionDraft);
