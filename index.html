@@ -4095,21 +4095,29 @@ function getEffectiveShifts(emp, dayIdx) {
     }
     return emp.shifts[dayIdx] || [];
 }
+function getScheduledWeekHours(emp) {
+    let total = 0;
+    for (let day = 0; day < 7; day++) {
+        getEffectiveShifts(emp, day).forEach(shift => { total += shift.hours; });
+    }
+    return Math.round(total * 10) / 10;
+}
+function getWeeklyHoursLimit(emp) {
+    return emp?.employmentStatus === 'part_time' ? 31 : 40;
+}
 function renderGroupTable(tbody, group, groupKey) {
     tbody.innerHTML = '';
     const isMgr = canEditSchedule(), key = weekKey(weekStartDate), hasPending = pendingWeeks.has(key);
     group.forEach((emp, empRowIndex) => {
         const tr = document.createElement('tr');
-        let total = 0;
-        for (let d = 0; d < 7; d++) { getEffectiveShifts(emp, d).forEach(s => total += s.hours); }
-        total = Math.round(total * 10) / 10;
-        const ot = total > 40;
+        const total = getScheduledWeekHours(emp);
+        const ot = total > getWeeklyHoursLimit(emp);
         const td0 = document.createElement('td');
 const status = emp.employmentStatus || 'full_time';
 const statusLabel = status === 'part_time' ? 'Part-Time' : 'Full-Time';
 const statusFull  = status === 'part_time' ? 'Part-Time' : 'Full-Time';
 td0.innerHTML = `<div class="employee-cell">
-    <span class="name">${esc(emp.name)}${ot && isMgr ? ' <span class="overtime-badge">OT</span>' : ''}</span>
+    <span class="name">${esc(emp.name)}${ot && isMgr ? ` <span class="overtime-badge">${status === 'part_time' ? 'Over limit' : 'OT'}</span>` : ''}</span>
     <span class="role-tag">${esc(emp.job || '')}</span>
     <span class="emp-status-badge ${status}" title="${statusFull}">${statusLabel}</span>
     <span class="week-total ${ot ? 'ot' : ''}">${total}h / wk</span>
@@ -4649,11 +4657,11 @@ function findCoverageShortfalls() {
         const suggestions = [];
         if (foh < minFoh) {
             issues.push(`${foh}/${minFoh} ${scheduleRoleSettings.fohName}`);
-            suggestions.push({ group: scheduleRoleSettings.fohName, names: findAvailableEmployeesForDay('foh', d, dateObj) });
+            suggestions.push({ group: scheduleRoleSettings.fohName, candidates: findAvailableEmployeesForDay('foh', d, dateObj) });
         }
         if (boh < minBoh) {
             issues.push(`${boh}/${minBoh} ${scheduleRoleSettings.bohName}`);
-            suggestions.push({ group: scheduleRoleSettings.bohName, names: findAvailableEmployeesForDay('boh', d, dateObj) });
+            suggestions.push({ group: scheduleRoleSettings.bohName, candidates: findAvailableEmployeesForDay('boh', d, dateObj) });
         }
         if (issues.length) shortfalls.push({ label, issues, suggestions });
     }
@@ -4673,17 +4681,27 @@ function findAvailableEmployeesForDay(groupKey, dayIdx, dateObj) {
         const weekday = dateObj.getDay();
         return !(unavailable.recurring || []).some(item => Number(item.weekday) === weekday) &&
             !(unavailable.one_off || []).some(item => item.date === dateStr);
-    }).map(emp => emp.name);
+    }).map(emp => ({
+        name: emp.name,
+        weeklyHours: getScheduledWeekHours(emp),
+        weeklyLimit: getWeeklyHoursLimit(emp)
+    }));
 }
 function openCoveragePopup(shortfalls, onPublishAnyway) {
     coveragePublishCallback = onPublishAnyway;
-    $('coverageShortfallList').innerHTML = shortfalls.map(item => `
+    $('coverageShortfallList').innerHTML = `<p>Paid hours remaining before 31 hours for part-time and 40 hours for full-time, including pending schedule changes. The publishing maximum is 40 hours.</p>` + shortfalls.map(item => `
         <div class="coverage-day">
             <strong>${esc(item.label)}: ${esc(item.issues.join(', '))}</strong>
             ${item.suggestions.map(suggestion => `
                 <div class="coverage-candidates">
-                    Available unscheduled ${esc(suggestion.group)}: ${suggestion.names.length
-                        ? suggestion.names.map(esc).join(', ')
+                    Available unscheduled ${esc(suggestion.group)}: ${suggestion.candidates.length
+                        ? suggestion.candidates.map(candidate => {
+                            const remaining = Math.max(0, Math.round((candidate.weeklyLimit - candidate.weeklyHours) * 10) / 10);
+                            const note = candidate.weeklyHours > candidate.weeklyLimit
+                                ? `${candidate.weeklyHours}h scheduled; already over ${candidate.weeklyLimit}h`
+                                : `${candidate.weeklyHours}h scheduled; ${remaining}h left before ${candidate.weeklyLimit}h`;
+                            return `${esc(candidate.name)} (${esc(note)})`;
+                        }).join(', ')
                         : 'No candidates found with no shifts, time off, or listed unavailability.'}
                 </div>
             `).join('')}
@@ -4769,9 +4787,17 @@ function findScheduleConflicts(rows) {
         }
     });
     Object.entries(weeklyHours).forEach(([userId, hours]) => {
-        if (hours > 40) conflicts.push(`${employeeNames[userId] || 'Employee'}: ${Math.round(hours * 10) / 10} hours scheduled this week (maximum is 40).`);
+        const total = Math.round(hours * 10) / 10;
+        if (total > 40) conflicts.push(`${employeeNames[userId] || 'Employee'}: ${total} hours scheduled this week (maximum is 40).`);
     });
     return conflicts;
+}
+function findPartTimeHoursWarnings(rows) {
+    const totals = new Map();
+    rows.forEach(row => totals.set(row.user_id, (totals.get(row.user_id) || 0) + Number(row.hours || 0)));
+    return employees.filter(emp => emp.employmentStatus === 'part_time')
+        .map(emp => ({ name: emp.name, hours: Math.round((totals.get(emp.id) || 0) * 10) / 10 }))
+        .filter(emp => emp.hours > 31);
 }
 function openPublishConflictPopup(conflicts) {
     $('publishConflictList').innerHTML = conflicts.map(conflict =>
@@ -4957,6 +4983,13 @@ async function doPublishWeek() {
         openPublishConflictPopup(conflicts);
         return;
     }
+
+    const partTimeWarnings = findPartTimeHoursWarnings(rows);
+    if (partTimeWarnings.length && !confirm(
+        'The following part-time employees are scheduled over 31 paid hours this week:\n\n' +
+        partTimeWarnings.map(emp => `${emp.name}: ${emp.hours} hours`).join('\n') +
+        '\n\nPublish this schedule anyway?'
+    )) return;
 
     const weekFrom = ymd(weekStartDate);
     const publishRows = rows.map(({ user_id, shift_date, start_time, end_time, position, hours }) =>
@@ -5517,7 +5550,7 @@ function openChangeStatusPopup(empId) {
     pendingChangeStatusEmpId = empId;
     $('changeStatusIntro').innerHTML =
         `Set the employment status for <strong>${esc(emp.name)}</strong>. ` +
-        `This is shown in the employee list.`;
+        `Part-time employees are flagged above 31 scheduled hours; the weekly publishing maximum is 40 hours.`;
     $('changeStatusSelect').value = emp.employmentStatus || 'full_time';
     $('popupOverlay').classList.add('active');
     $('changeStatusPopup').classList.add('active');
@@ -5552,6 +5585,7 @@ async function confirmChangeStatus() {
     closeChangeStatusPopup();
     showToast(`${emp.name} is now ${newStatus === 'part_time' ? 'Part-Time' : 'Full-Time'}`, 'success');
     renderEmployeeRolesPanel();
+    renderSchedule();
 }
 /* ---------------- DELETE USER ---------------- */
 let pendingDeleteEmpId = null;
