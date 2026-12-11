@@ -151,7 +151,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
     flex-wrap:wrap;
     gap:2px;
     max-width:calc(100% - 6px);
-    z-index:4;
+    z-index:4;            /* above the daily-server-square (which is z-index:3) */
     pointer-events:none;  /* let the parent cell receive empty-area clicks */
 }
 .timeoff-dot {
@@ -607,13 +607,26 @@ td.shift-cell.unavail-conflict-hover {
 @keyframes slideIn { from { transform:translateX(120%); opacity:0; } to { transform:translateX(0); opacity:1; } }
 
 /* ---- Daily server assignments ---- */
-.daily-server-saved {
-    position:absolute;
-    right:5px;
-    bottom:5px;
-    color:#195e49;
-    font-size:10px;
-    pointer-events:none;
+.daily-server-square {
+    position: absolute;
+    bottom: 3px;
+    right: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    background: #7e817e;
+    border: none;
+    cursor: pointer;
+    z-index: 3;
+    padding: 0;
+    transition: background .15s;
+}
+.daily-server-square:hover { background: #222; }
+.daily-server-square.filled { background: #454440; }
+.daily-server-square i {
+    color: #fff;
+    font-size: 9px;
+    line-height: 16px;
     display: block;
     text-align: center;
 }
@@ -656,18 +669,6 @@ td.shift-cell.unavail-conflict-hover {
     color: #4b6b5e;
     margin-bottom: 2px;
 }
-.daily-server-field-label {
-    display:block;
-    width:100%;
-    min-height:25px;
-    padding:4px 8px;
-    border:1px solid #d0dfd7;
-    border-radius:6px;
-    font-size:.72rem;
-    color:#1e4a3b;
-    background:#eef4f0;
-    margin-bottom:3px;
-}
 .daily-server-field .label-edit {
     width: 100%;
     padding: 4px 8px;
@@ -681,6 +682,14 @@ td.shift-cell.unavail-conflict-hover {
 .daily-server-field .label-edit:disabled {
     background: #eef4f0;
     color: #4b6b5e;
+}
+.daily-server-field .daily-server-field-label {
+    display:block;
+    min-height:16px;
+    margin-bottom:3px;
+    color:#1e4a3b;
+    font-size:.78rem;
+    font-weight:600;
 }
 .daily-server-field select {
     width: 100%;
@@ -906,6 +915,20 @@ td.shift-cell.unavail-conflict-hover {
     .draft-banner { font-size:.75rem; padding:8px 12px; }
     .draft-banner .draft-actions { margin-left:0; width:100%; }
     .employee-timeoff-bar .info { font-size:.75rem; }
+
+    /* Tiny daily server square on phones */
+    .daily-server-square {
+        width: 12px;
+        height: 12px;
+        top: 1px;
+        right: 1px;
+        bottom: auto;
+        border-radius: 2px;
+    }
+    .daily-server-square i {
+        font-size: 7px;
+        line-height: 12px;
+    }
 
     /* Keep dot legibility on tiny screens */
     .timeoff-dots { top:2px; left:2px; gap:1px; }
@@ -1473,8 +1496,6 @@ td.shift-cell.unavail-conflict-hover {
 
 <div class="daily-server-popup" id="dailyServerPopup">
     <h3><i class="fas fa-clipboard-list"></i> Daily server assignments</h3>
-    <label for="dailyServerManageDate">Date</label>
-    <input type="date" id="dailyServerManageDate">
     <p id="dailyServerDateLabel" style="font-size:.8rem;color:#5b746a;margin-bottom:12px;"></p>
     <div id="dailyServerSections"></div>
     <div class="popup-actions">
@@ -3263,6 +3284,12 @@ function applyRoleUI() {
     const scheduleManager = canEditSchedule();
     const managerRole = ['manager', 'assistant'].includes(currentUser?.role);
     $('managerTools').style.display = scheduleManager ? 'flex' : 'none';
+    const manageDailyTasksBtn = $('manageDailyTasksBtn');
+    if (manageDailyTasksBtn) {
+        manageDailyTasksBtn.style.display = isManager() && isFeatureEnabled('daily_server_sections')
+            ? 'inline-flex'
+            : 'none';
+    }
     $('copyNextWeekBtn').style.display = m ? 'inline-flex' : 'none';
     $('dailyTotalsRow').style.display = scheduleManager ? 'flex' : 'none';
     $('employeeLockNote').style.display = scheduleManager ? 'none' : 'inline';
@@ -3401,7 +3428,7 @@ function renderCalendar() {
         html += `<div class="cal-day ${evs.length ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}">
             ${dotsHtml}
             <span class="day-number">${d}</span>${title}
-            ${canSee && hasInfo ? '<span class="daily-server-saved" title="Daily server assignments saved"><i class="fas fa-clipboard-check"></i></span>' : ''}
+            ${canSee ? `<button class="daily-server-square ${hasInfo ? 'filled' : ''}" data-daily-date="${dateKey}" title="Daily server assignments"><i class="fas fa-plus"></i></button>` : ''}
         </div>`;
     }
     $('calendarGrid').innerHTML = html;
@@ -3409,6 +3436,7 @@ function renderCalendar() {
 
     document.querySelectorAll('.cal-day:not(.empty-cell)').forEach(day => {
         day.addEventListener('click', (e) => {
+            if (e.target.closest('.daily-server-square')) return;
             if (e.target.closest('.timeoff-dot')) return;
             const [y, m, d] = day.dataset.date.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
@@ -3418,6 +3446,12 @@ function renderCalendar() {
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
             }
+        });
+    });
+    document.querySelectorAll('[data-daily-date]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openDailyServerPopup(btn.dataset.dailyDate);
         });
     });
 }
@@ -3755,7 +3789,6 @@ async function preloadDailyServerForMonth(year, month) {
 function openDailyServerPopup(dateStr) {
     if (!isManagerOrAssistant()) return;
     currentDailyDate = dateStr;
-    if ($('dailyServerManageDate')) $('dailyServerManageDate').value = dateStr;
     const dateObj = parseYmd(dateStr);
     const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
     const serversOnDuty = employees.filter(e => {
@@ -3780,7 +3813,7 @@ function openDailyServerPopup(dateStr) {
                 return `
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
-                    <span class="daily-server-field-label" data-label-key="${labelKey}">${esc(labelVal)}</span>
+                    <span class="daily-server-field-label">${esc(labelVal)}</span>
                     <select data-server-key="${serverKey}">
                         <option value="">— select server —</option>
                         ${(() => {
@@ -5756,13 +5789,11 @@ $('printScheduleBtn').addEventListener('click', () => window.print());
 $('repeatSelect').addEventListener('change', syncNthWeekdayVisibility);
 $('coverageFixBtn').addEventListener('click', closeCoveragePopup);
 $('closePublishConflictBtn').addEventListener('click', closePublishConflictPopup);
-$('manageDailyTasksBtn').addEventListener('click', () => openDailyServerPopup(
-    $('dailyServerManageDate')?.value || ymd(today)
-));
-$('dailyServerManageDate').addEventListener('change', () => {
-    const date = $('dailyServerManageDate').value;
-    if (date) openDailyServerPopup(date);
-});
+$('manageDailyTasksBtn').addEventListener('click', openDailySectionManager);
+$('addDailySectionBtn').addEventListener('click', addDailySectionDraft);
+$('cancelDailySectionManageBtn').addEventListener('click', closeDailySectionManagerPopup);
+$('saveDailySectionManageBtn').addEventListener('click', saveDailySectionDefinitions);
+$('dailySectionManageList').addEventListener('click', handleDailySectionManagerClick);
 $('coveragePublishBtn').addEventListener('click', () => {
     const cb = coveragePublishCallback;
     if (cb) cb();
