@@ -335,6 +335,11 @@ td.shift-cell.unavail-conflict-hover {
 .shift-editor-popup.active, .event-editor-popup.active, .timeoff-popup.active, .broadcast-popup.active, .notif-settings-popup.active, .timeoff-list-popup.active { display:block; }
 td.shift-cell.to-approved { background:#d9f2e1; }
 td.shift-cell.to-pending { background:#fff7cf; }
+.timeoff-tabs { display:flex; gap:8px; flex-wrap:wrap; }
+.timeoff-tab { background:#f4f9f6; border:1px solid #d0e2d9; color:#1e4a3b; border-radius:30px; padding:8px 14px; font-size:.9rem; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px; }
+.timeoff-tab.active { background:#195e49; color:#fff; border-color:#195e49; }
+.timeoff-tab.active .count-badge { background:rgba(255,255,255,.2); color:#fff; }
+#timeoffApprovedList .request-item { border-left:4px solid #2e9e5b; }
 .popup-overlay { position:fixed; inset:0; background:rgba(0,20,10,.3); backdrop-filter:blur(3px); z-index:999; display:none; }
 .popup-overlay.active { display:block; }
 .shift-editor-popup h3, .event-editor-popup h3, .timeoff-popup h3, .broadcast-popup h3, .notif-settings-popup h3, .timeoff-list-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
@@ -1216,11 +1221,13 @@ td.shift-cell.to-pending { background:#fff7cf; }
     </div>
     <div class="panel-card" id="managerTimeoffPanel" style="display:none;margin-top:22px;">
         <div class="panel-header">
-            <h3><i class="fas fa-clock"></i> Time-off requests</h3>
-            <span class="count-badge" id="timeoffCountBadge">0 pending</span>
-            <button class="btn-small btn-outline" id="approvedTimeoffBtn" type="button"><i class="fas fa-check-circle"></i> Time off approved</button>
+            <div class="timeoff-tabs" role="tablist">
+                <button type="button" class="timeoff-tab active" id="timeoffPendingTab" role="tab" aria-selected="true"><i class="fas fa-clock"></i> Time-off requests <span class="count-badge" id="timeoffCountBadge">0 pending</span></button>
+                <button type="button" class="timeoff-tab" id="approvedTimeoffBtn" role="tab" aria-selected="false"><i class="fas fa-check-circle"></i> Time off approved <span class="count-badge" id="timeoffApprovedBadge">0</span></button>
+            </div>
         </div>
         <div id="timeoffRequestsList"><div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div></div>
+        <div id="timeoffApprovedList" class="hidden"></div>
     </div>
     </div>
 
@@ -4895,18 +4902,6 @@ function closeTimeoffWarn() {
     $('timeoffApprovedWarnPopup').classList.remove('active');
     $('popupOverlay').classList.remove('active');
 }
-function openApprovedTimeoffPopup() {
-    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const approved = timeoffRequests
-        .filter(r => r.status === 'approved' && r.end >= startOfToday)
-        .sort((a, b) => a.start - b.start);
-    $('timeoffListTitle').innerText = 'Time off approved';
-    $('timeoffListContent').innerHTML = approved.length
-        ? approved.map(r => `<div class="timeoff-list-item"><span><span class="name">${esc(r.empName || 'Employee')}</span><br>${formatDateShort(r.start)} – ${formatDateShort(r.end)}${r.reason && r.reason !== '(no reason given)' ? `<br><small>${esc(r.reason)}</small>` : ''}</span><span class="status-badge approved">approved</span></div>`).join('')
-        : '<div class="empty-state">No upcoming approved time off.</div>';
-    $('popupOverlay').classList.add('active');
-    $('timeoffListPopup').classList.add('active');
-}
 function openShiftEditor(empId, dayIdx, shiftIdx, groupKey, skipTimeoffWarning) {
     if (!canEditSchedule()) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts');
     if (!skipTimeoffWarning && (shiftIdx === null || shiftIdx === undefined) &&
@@ -5776,8 +5771,28 @@ async function submitTimeoff() {
         if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit'; }
     }
 }
+function renderApprovedTimeoffList() {
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const approved = timeoffRequests
+        .filter(r => r.status === 'approved' && r.end >= startOfToday)
+        .sort((a, b) => a.start - b.start);
+    $('timeoffApprovedBadge').innerText = approved.length;
+    $('timeoffApprovedList').innerHTML = approved.length
+        ? approved.map(r => `<div class="request-item"><div class="request-info"><span class="request-name">${esc(r.empName || 'Employee')}</span><span class="request-detail">${formatDateShort(r.start)} – ${formatDateShort(r.end)}</span>${r.reason && r.reason !== '(no reason given)' ? `<span class="request-date">Reason: ${esc(r.reason)}</span>` : ''}</div></div>`).join('')
+        : '<div class="empty-state"><i class="fas fa-calendar-check"></i> No upcoming approved time off</div>';
+}
+function showTimeoffTab(which) {
+    const approved = which === 'approved';
+    $('timeoffRequestsList').classList.toggle('hidden', approved);
+    $('timeoffApprovedList').classList.toggle('hidden', !approved);
+    $('timeoffPendingTab').classList.toggle('active', !approved);
+    $('approvedTimeoffBtn').classList.toggle('active', approved);
+    $('timeoffPendingTab').setAttribute('aria-selected', String(!approved));
+    $('approvedTimeoffBtn').setAttribute('aria-selected', String(approved));
+}
 function renderTimeoffRequestsPanel() {
     if (!isManagerOrAssistant()) return;
+    renderApprovedTimeoffList();
     const pending = timeoffRequests.filter(r => r.status === 'pending');
     $('timeoffCountBadge').innerText = `${pending.length} pending`;
     if (!pending.length) { $('timeoffRequestsList').innerHTML = '<div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div>'; return; }
@@ -6867,7 +6882,8 @@ $('rotateCalendarFeedBtn').addEventListener('click', rotateCalendarFeedLink);
 $('closeEmployeeNotesBtn').addEventListener('click', closeEmployeeNotesPopup);
 $('saveEmployeeNoteBtn').addEventListener('click', saveEmployeeNote);
 $('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
-$('approvedTimeoffBtn').addEventListener('click', openApprovedTimeoffPopup);
+$('approvedTimeoffBtn').addEventListener('click', () => showTimeoffTab('approved'));
+$('timeoffPendingTab').addEventListener('click', () => showTimeoffTab('pending'));
 $('timeoffWarnBackBtn').addEventListener('click', closeTimeoffWarn);
 $('timeoffWarnScheduleBtn').addEventListener('click', () => {
     const p = pendingTimeoffWarn;
