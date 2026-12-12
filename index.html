@@ -1166,6 +1166,48 @@ td.shift-cell.to-pending { background:#fff7cf; }
         </div>
     </div>
 
+    <!-- ===== OPEN SHIFTS & CALL-OFFS ===== -->
+    <div class="panel-card hidden" id="openShiftsPanel" style="margin-bottom:16px;">
+        <div class="panel-header">
+            <h3><i class="fas fa-hand"></i> Open shifts &amp; call-offs</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <span class="count-badge" id="openShiftCount">0 open</span>
+                <button class="btn-small btn-outline" id="callOffBtn"><i class="fas fa-phone-slash"></i> Call off</button>
+                <button class="btn-small btn-timeoff hidden" id="postOpenShiftBtn"><i class="fas fa-plus"></i> Post open shift</button>
+            </div>
+        </div>
+        <div id="openShiftList"><div class="empty-state">No open shifts.</div></div>
+    </div>
+    <div class="change-role-popup" id="openShiftPopup">
+        <h3><i class="fas fa-hand"></i> Post an open shift</h3>
+        <label for="osDate">Date</label>
+        <input type="date" id="osDate">
+        <label for="osStart">Start</label>
+        <input type="time" id="osStart" value="09:00">
+        <label for="osEnd">End</label>
+        <input type="time" id="osEnd" value="17:00">
+        <label for="osPosition">Position</label>
+        <select id="osPosition"></select>
+        <label for="osNote">Note (optional)</label>
+        <input type="text" id="osNote" maxlength="300">
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn-small btn-outline" id="cancelOpenShiftBtn">Cancel</button>
+            <button class="btn-small btn-timeoff" id="sendOpenShiftBtn">Post</button>
+        </div>
+    </div>
+    <div class="change-role-popup" id="callOffPopup">
+        <h3><i class="fas fa-phone-slash"></i> Call off a shift</h3>
+        <label for="callOffShift">Your shift</label>
+        <select id="callOffShift"></select>
+        <label for="callOffNote">Reason (optional)</label>
+        <input type="text" id="callOffNote" maxlength="300">
+        <p style="font-size:.85rem;color:#666;">Your shift stays yours until a manager assigns a replacement.</p>
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn-small btn-outline" id="cancelCallOffBtn">Back</button>
+            <button class="btn-small btn-timeoff" id="sendCallOffBtn">Call off</button>
+        </div>
+    </div>
+
     <div class="calendar-section">
         <div class="section-header">
             <h2><i class="fas fa-calendar-alt"></i> Team calendar</h2>
@@ -1870,7 +1912,7 @@ const DEFAULT_COMPANY_TIMEZONE = 'America/Denver';
 const FEATURE_FLAG_KEYS = [
     'mobile_day_view', 'weekly_reports', 'team_broadcasts', 'offline_edits',
     'time_off_requests', 'daily_server_sections', 'coverage_suggestions',
-    'web_push_notifications', 'shift_swaps'
+    'web_push_notifications', 'shift_swaps', 'open_shifts'
 ];
 let companyTimezone = DEFAULT_COMPANY_TIMEZONE;
 let companyFeatures = {};
@@ -3831,6 +3873,7 @@ function applyRoleUI() {
     $('managerTimeoffPanel').style.display = m && timeoffEnabled ? '' : 'none';
     $('myTimeoffPanel').classList.toggle('hidden', currentUser?.role !== 'employee' || !timeoffEnabled);
     renderShiftSwaps();
+    renderOpenShifts();
     const showReports = m && isFeatureEnabled('weekly_reports');
     $('weeklyReportSettingsBtn').style.display = showReports ? 'inline-flex' : 'none';
     const brandingCard = $('companyBrandingSettingsCard');
@@ -6755,6 +6798,187 @@ $('shiftSwapList').addEventListener('click', e => {
     runSwapAction(b.dataset.swap, b.dataset.act).finally(() => { b.disabled = false; });
 });
 
+/* ---------------- OPEN SHIFTS & CALL-OFFS ---------------- */
+let openShifts = [], openWeekShifts = [];
+function openLabel(o) {
+    return `${swapShiftLabel(o.shift_date, o.start_time, o.end_time)}${o.position ? ' · ' + o.position : ''}`;
+}
+async function loadOpenShifts() {
+    if (!isFeatureEnabled('open_shifts') || !currentUser?.companyId) { openShifts = []; return; }
+    const { data, error } = await sb.from('open_shifts').select('*')
+        .eq('company_id', currentUser.companyId)
+        .in('status', ['open', 'claimed'])
+        .gte('shift_date', ymd(new Date()))
+        .order('shift_date').order('start_time');
+    if (error) { console.warn('loadOpenShifts failed', error); openShifts = []; return; }
+    openShifts = data || [];
+    openWeekShifts = [];
+    const callOffs = openShifts.filter(o => o.source === 'calloff');
+    if (isManagerOrAssistant() && callOffs.length) {
+        const dates = callOffs.map(o => o.shift_date).sort();
+        const { data: rows } = await sb.from('shifts').select('user_id,shift_date,start_time,end_time')
+            .eq('company_id', currentUser.companyId)
+            .gte('shift_date', ymd(mondayOf(parseYmd(dates[0]))))
+            .lte('shift_date', ymd(addDays(mondayOf(parseYmd(dates[dates.length - 1])), 6)));
+        openWeekShifts = rows || [];
+    }
+}
+function replacementSuggestions(o) {
+    const group = groupForPosition(o.position);
+    const day = parseYmd(o.shift_date);
+    const week = ymd(mondayOf(day));
+    const add = calcHours(o.start_time, o.end_time).hours;
+    return employees.filter(e => e.active !== false && e.id !== o.original_user_id)
+        .filter(e => !e.types || !e.types.length || e.types.includes(group))
+        .map(e => {
+            const mine = openWeekShifts.filter(s => s.user_id === e.id);
+            if (mine.some(s => s.shift_date === o.shift_date && timeRangesOverlap(s.start_time, s.end_time, o.start_time, o.end_time))) return null;
+            if (timeoffStatusFor(e.id, day) === 'approved') return null;
+            if (getUnavailabilityConflict(e.id, day, o.start_time, o.end_time)) return null;
+            const before = mine.filter(s => ymd(mondayOf(parseYmd(s.shift_date))) === week)
+                .reduce((sum, s) => sum + calcHours(s.start_time, s.end_time).hours, 0);
+            const after = Math.round((before + add) * 10) / 10;
+            return { emp: e, before: Math.round(before * 10) / 10, after, over: after > getWeeklyHoursLimit(e) };
+        })
+        .filter(Boolean)
+        .sort((a, b) => (a.over - b.over) || (a.before - b.before))
+        .slice(0, 5);
+}
+function renderOpenShifts() {
+    const panel = $('openShiftsPanel');
+    if (!panel) return;
+    const enabled = isFeatureEnabled('open_shifts') && !!currentUser;
+    panel.classList.toggle('hidden', !enabled);
+    if (!enabled) return;
+    const mgr = isManagerOrAssistant();
+    $('postOpenShiftBtn').classList.toggle('hidden', !mgr);
+    const myGroups = employees.find(e => e.id === currentUser.id)?.types || [];
+    const list = openShifts.filter(o => mgr || o.source === 'open' || o.original_user_id === currentUser.id)
+        .filter(o => mgr || o.original_user_id === currentUser.id || o.claimed_by === currentUser.id
+            || !myGroups.length || myGroups.includes(groupForPosition(o.position)));
+    $('openShiftCount').innerText = `${list.length} open`;
+    if (!list.length) { $('openShiftList').innerHTML = '<div class="empty-state">No open shifts.</div>'; return; }
+    $('openShiftList').innerHTML = list.map(o => {
+        const id = esc(o.id);
+        const btn = (act, label, cls = 'approve-btn') => `<button class="${cls}" data-os="${id}" data-act="${act}">${label}</button>`;
+        let actions = '', extra = '';
+        const calloff = o.source === 'calloff';
+        if (o.status === 'open' && !(calloff && o.original_user_id === currentUser.id)) actions += btn('claim', '<i class="fas fa-hand"></i> Claim');
+        if (o.status === 'claimed' && o.claimed_by === currentUser.id) actions += btn('release', 'Release claim', 'deny-btn');
+        if (o.status === 'claimed' && mgr) actions += btn('approve', '<i class="fas fa-check"></i> Approve') + btn('deny', 'Deny', 'deny-btn');
+        if (mgr || (calloff && o.original_user_id === currentUser.id)) actions += btn('cancel', calloff ? 'Keep original' : 'Cancel', 'deny-btn');
+        if (calloff && mgr && o.status === 'open') {
+            const sug = replacementSuggestions(o);
+            extra = `<span class="request-detail"><strong>Suggested replacements:</strong></span>` + (sug.length
+                ? sug.map(s => `<span class="request-detail" style="${s.over ? 'color:#a1411c;' : ''}">${esc(s.emp.name)}: ${s.before}h → ${s.after}h${s.over ? ' — over limit' : ''}
+                    <button class="approve-btn" data-os="${id}" data-act="assign" data-user="${esc(s.emp.id)}">Assign</button></span>`).join('')
+                : '<span class="request-detail">No one available.</span>');
+        }
+        const title = calloff ? `${esc(swapName(o.original_user_id))} called off` : 'Open shift';
+        const claimer = o.status === 'claimed' ? `<span class="request-detail">Claimed by ${esc(swapName(o.claimed_by))} — waiting for manager</span>` : '';
+        return `<div class="request-item">
+            <div class="request-info">
+                <span class="request-name">${title}</span>
+                <span class="request-detail">${esc(openLabel(o))}</span>
+                ${o.note ? `<span class="request-date">“${esc(o.note)}”</span>` : ''}
+                ${claimer}${extra}
+            </div>
+            <div class="request-actions">${actions}</div>
+        </div>`;
+    }).join('');
+}
+function notifyOpenShift(id, event, userId) {
+    api({ action: 'open_shift_notify', openShiftId: id, event, userId }).catch(e => console.warn('open shift notify failed', e));
+}
+async function refreshOpenShifts(schedule) {
+    if (schedule) { await loadWeekShifts(); renderSchedule(); updateTodayCard(); }
+    await loadOpenShifts();
+    renderOpenShifts();
+}
+async function runOpenShiftAction(id, act, userId) {
+    const calls = {
+        claim: ['claim_open_shift', { p_id: id }, 'Claimed — waiting for manager approval', 'claimed'],
+        release: ['release_open_claim', { p_id: id }, 'Claim released', null],
+        approve: ['decide_open_claim', { p_id: id, p_approve: true }, 'Approved — schedule updated', 'decided'],
+        deny: ['decide_open_claim', { p_id: id, p_approve: false }, 'Claim denied', 'decided'],
+        cancel: ['cancel_open_shift', { p_id: id }, 'Cancelled', null],
+        assign: ['assign_open_shift', { p_id: id, p_user: userId }, 'Replacement assigned — schedule updated', 'assigned']
+    };
+    const [fn, args, msg, ev] = calls[act] || [];
+    if (!fn) return;
+    const { error } = await sb.rpc(fn, args);
+    if (error) return showToast(error.message, 'denied');
+    showToast(msg);
+    if (ev) notifyOpenShift(id, ev, userId);
+    await refreshOpenShifts(act === 'approve' || act === 'assign');
+}
+function closeOpenShiftPopups() {
+    $('openShiftPopup')?.classList.remove('active');
+    $('callOffPopup')?.classList.remove('active');
+}
+function openPostOpenShiftPopup() {
+    const roles = (scheduleRoleSettings.roles || []).filter(r => r.active !== false);
+    $('osPosition').innerHTML = roles.map(r => `<option value="${esc(r.label)}">${esc(r.label)}</option>`).join('');
+    $('osDate').value = ymd(new Date()); $('osNote').value = '';
+    $('popupOverlay').classList.add('active');
+    $('openShiftPopup').classList.add('active');
+}
+async function sendOpenShift() {
+    const start = $('osStart').value, end = $('osEnd').value;
+    if (!$('osDate').value || !start || !end || start === end) return showToast('Enter a date and valid times', 'warning');
+    const btn = $('sendOpenShiftBtn'); btn.disabled = true;
+    try {
+        const { data, error } = await sb.rpc('post_open_shift', {
+            p_date: $('osDate').value, p_start: start, p_end: end,
+            p_position: $('osPosition').value || null,
+            p_hours: calcHours(start, end).hours,
+            p_note: $('osNote').value.trim() || null
+        });
+        if (error) return showToast(error.message, 'denied');
+        closeSwapPopup(); $('popupOverlay').classList.remove('active'); closeOpenShiftPopups();
+        showToast('Open shift posted');
+        notifyOpenShift(data, 'posted');
+        await refreshOpenShifts(false);
+    } finally { btn.disabled = false; }
+}
+async function openCallOffPopup() {
+    const { data, error } = await sb.from('shifts').select('id,shift_date,start_time,end_time,position')
+        .eq('user_id', currentUser.id).gte('shift_date', ymd(new Date())).order('shift_date').order('start_time');
+    if (error) return showToast(error.message, 'denied');
+    const taken = new Set(openShifts.filter(o => o.source === 'calloff').map(o => o.original_shift_id));
+    const mine = (data || []).filter(s => !taken.has(String(s.id)));
+    if (!mine.length) return showToast('You have no upcoming shifts to call off', 'warning');
+    $('callOffShift').innerHTML = mine.map(s => `<option value="${esc(String(s.id))}">${esc(openLabel(s))}</option>`).join('');
+    $('callOffNote').value = '';
+    $('popupOverlay').classList.add('active');
+    $('callOffPopup').classList.add('active');
+}
+async function sendCallOff() {
+    const btn = $('sendCallOffBtn'); btn.disabled = true;
+    try {
+        const { data, error } = await sb.rpc('call_off_shift', {
+            p_shift_id: $('callOffShift').value, p_note: $('callOffNote').value.trim() || null
+        });
+        if (error) return showToast(error.message, 'denied');
+        $('popupOverlay').classList.remove('active'); closeOpenShiftPopups();
+        showToast('Call-off sent to your managers');
+        notifyOpenShift(data, 'calloff');
+        await refreshOpenShifts(false);
+    } finally { btn.disabled = false; }
+}
+$('postOpenShiftBtn').addEventListener('click', openPostOpenShiftPopup);
+$('cancelOpenShiftBtn').addEventListener('click', () => { $('popupOverlay').classList.remove('active'); closeOpenShiftPopups(); });
+$('sendOpenShiftBtn').addEventListener('click', sendOpenShift);
+$('callOffBtn').addEventListener('click', openCallOffPopup);
+$('cancelCallOffBtn').addEventListener('click', () => { $('popupOverlay').classList.remove('active'); closeOpenShiftPopups(); });
+$('sendCallOffBtn').addEventListener('click', sendCallOff);
+$('openShiftList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-os]');
+    if (!b) return;
+    b.disabled = true;
+    runOpenShiftAction(b.dataset.os, b.dataset.act, b.dataset.user).finally(() => { b.disabled = false; });
+});
+
 /* ---------------- INIT ---------------- */
 async function initApp() {
     clearOfflineScheduleMode();
@@ -6763,7 +6987,7 @@ async function initApp() {
     const employeesLoaded = await loadEmployees();
     if (!employeesLoaded || offlineScheduleMode) return;
     await Promise.all([
-        loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(), loadShiftSwaps(),
+        loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(), loadShiftSwaps(), loadOpenShifts(),
         loadTimeoffNoticeSettings(),
         isManagerOrAssistant() && isFeatureEnabled('weekly_reports') ? loadWeeklyReportSettings() : Promise.resolve(),
         loadTodayShift()
@@ -6962,6 +7186,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeChangeRolePopup();
     closeEmployeeInfoPopup();
     closeSwapPopup();
+    closeOpenShiftPopups();
     closeChangeStatusPopup();
 
     closeTimeoffDotPopup();
