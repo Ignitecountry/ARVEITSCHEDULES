@@ -333,6 +333,8 @@ td.shift-cell.unavail-conflict-hover {
 
 .shift-editor-popup, .event-editor-popup, .timeoff-popup, .broadcast-popup, .notif-settings-popup, .timeoff-list-popup { background:#fff; border-radius:20px; box-shadow:0 12px 30px rgba(0,40,20,.2); padding:20px; border:1px solid #d0e2d9; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1000; width:calc(100% - 32px); max-width:380px; display:none; max-height:90vh; overflow-y:auto; }
 .shift-editor-popup.active, .event-editor-popup.active, .timeoff-popup.active, .broadcast-popup.active, .notif-settings-popup.active, .timeoff-list-popup.active { display:block; }
+td.shift-cell.to-approved { background:#d9f2e1; }
+td.shift-cell.to-pending { background:#fff7cf; }
 .popup-overlay { position:fixed; inset:0; background:rgba(0,20,10,.3); backdrop-filter:blur(3px); z-index:999; display:none; }
 .popup-overlay.active { display:block; }
 .shift-editor-popup h3, .event-editor-popup h3, .timeoff-popup h3, .broadcast-popup h3, .notif-settings-popup h3, .timeoff-list-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
@@ -1216,6 +1218,7 @@ td.shift-cell.unavail-conflict-hover {
         <div class="panel-header">
             <h3><i class="fas fa-clock"></i> Time-off requests</h3>
             <span class="count-badge" id="timeoffCountBadge">0 pending</span>
+            <button class="btn-small btn-outline" id="approvedTimeoffBtn" type="button"><i class="fas fa-check-circle"></i> Time off approved</button>
         </div>
         <div id="timeoffRequestsList"><div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div></div>
     </div>
@@ -1425,6 +1428,16 @@ td.shift-cell.unavail-conflict-hover {
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelTimeoffBtn">Cancel</button>
         <button class="btn-small btn-timeoff" id="submitTimeoffBtn"><i class="fas fa-paper-plane"></i> Submit</button>
+    </div>
+</div>
+
+<!-- ===== UNAVAILABILITY POPUP (added) ===== -->
+<div class="timeoff-popup" id="timeoffApprovedWarnPopup">
+    <h3><i class="fas fa-calendar-check"></i> Time off already approved</h3>
+    <p id="timeoffApprovedWarnText" style="font-size:.85rem;color:#5b746a;margin-bottom:14px;"></p>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="timeoffWarnBackBtn" type="button">Go back</button>
+        <button class="btn-small" id="timeoffWarnScheduleBtn" type="button">Schedule anyway</button>
     </div>
 </div>
 
@@ -2248,6 +2261,15 @@ function calcHours(start, end) {
 function timeoffOccursOn(req, date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     return d >= req.start && d <= req.end;
+}
+function timeoffStatusFor(empId, date) {
+    let found = null;
+    for (const r of timeoffRequests || []) {
+        if (r.empId !== empId || r.status === 'denied' || !timeoffOccursOn(r, date)) continue;
+        if (r.status === 'approved') return 'approved';
+        found = 'pending';
+    }
+    return found;
 }
 
 async function api(body) {
@@ -3606,6 +3628,8 @@ function rebuildAllTimeoffMap() {
             const dstr = ymd(addDays(r.start, i));
             (allTimeoffByDate[dstr] = allTimeoffByDate[dstr] || []).push({
                 user_id: r.empId,
+                start: r.start,
+                end: r.end,
                 user_name: nameById[r.empId] || r.empName || 'Unknown',
                 status: r.status,
                 reason: r.reason || ''
@@ -3724,7 +3748,7 @@ function openTimeoffDotPopup(dateStr) {
             <span class="dot-swatch ${r.status}"></span>
             <div class="dot-body">
                 <strong>${esc(r.user_name)}</strong>
-                <span>${r.status === 'approved' ? 'Approved' : 'Pending'}</span>
+                <span>${r.status === 'approved' ? 'Approved' : 'Pending'} · ${formatDateShort(r.start)} – ${formatDateShort(r.end)}</span>
                 ${r.reason ? `<div class="dot-reason">${esc(r.reason)}</div>` : ''}
             </div>
         </div>`).join('');
@@ -3907,7 +3931,7 @@ function renderCalendar() {
                 const n = list.length;
                 const size = Math.max(6, Math.min(12, Math.floor(60 / n)));
                 dotsHtml = `<div class="timeoff-dots">` + list.map(r => {
-                    return `<span class="timeoff-dot ${r.status}" style="width:${size}px;height:${size}px;" title="Time-off request"></span>`;
+                    return `<span class="timeoff-dot ${r.status}" data-date-key="${dateKey}" style="width:${size}px;height:${size}px;" title="Time-off request"></span>`;
                 }).join('') + `</div>`;
             }
         }
@@ -3949,6 +3973,12 @@ function renderCalendar() {
             } else {
                 if (evs.length) showToast(evs.map(ev => `${ev.title}${ev.repeat !== 'none' ? ' (repeats)' : ''}`).join(', '));
             }
+        });
+    });
+    document.querySelectorAll('.timeoff-dot').forEach(dot => {
+        dot.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openTimeoffDotPopup(dot.dataset.dateKey);
         });
     });
     document.querySelectorAll('[data-daily-date]').forEach(btn => {
@@ -4434,6 +4464,8 @@ td0.innerHTML = `<div class="employee-cell">
             td.dataset.empId = emp.id;
             td.dataset.dayIdx = d;
             td.dataset.groupKey = groupKey;
+            const cellTimeoff = timeoffStatusFor(emp.id, getDayDateFromWeek(d));
+            if (cellTimeoff) td.classList.add(cellTimeoff === 'approved' ? 'to-approved' : 'to-pending');
             td.tabIndex = empRowIndex === 0 && d === 0 ? 0 : -1;
             const allShifts = getEffectiveShifts(emp, d);
             const origShifts = emp.shifts[d] || [];
@@ -4646,8 +4678,18 @@ function ensurePendingWeek() {
     }
     return pendingWeeks.get(key);
 }
-function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
+function warnApprovedTimeoff(empId, dayIdx, proceed) {
+    if (timeoffStatusFor(empId, addDays(weekStartDate, dayIdx)) !== 'approved') return false;
+    const who = employees.find(e => e.id === empId)?.name || 'This employee';
+    pendingTimeoffWarn = proceed;
+    $('timeoffApprovedWarnText').innerText = `You already approved ${who}'s time off on ${formatDateShort(addDays(weekStartDate, dayIdx))}.`;
+    $('popupOverlay').classList.add('active');
+    $('timeoffApprovedWarnPopup').classList.add('active');
+    return true;
+}
+function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay, skipWarn) {
     if (!canEditSchedule()) return;
+    if (!skipWarn && warnApprovedTimeoff(dstEmpId, dstDay, () => duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay, true))) return;
     const pw = ensurePendingWeek();
     if (offlineScheduleMode) pw.offlineEdited = true;
     const src = (pw.shifts[srcEmpId]?.[srcDay] || [])[srcIdx];
@@ -4659,9 +4701,10 @@ function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
     if (conflict) showToast('Shift duplicated (pending) — note: ' + conflict, 'warning');
     else showToast('Shift duplicated (pending) — approve to publish');
 }
-function moveShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay) {
+function moveShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay, skipWarn) {
     if (!canEditSchedule()) return;
     if (srcEmpId === dstEmpId && srcDay === dstDay) return;
+    if (!skipWarn && warnApprovedTimeoff(dstEmpId, dstDay, () => moveShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay, true))) return;
     const pw = ensurePendingWeek();
     if (offlineScheduleMode) pw.offlineEdited = true;
     const arr = pw.shifts[srcEmpId][srcDay] || [];
@@ -4846,8 +4889,35 @@ function updateTodayCard() {
         $('tomorrowShiftInfo').innerHTML = `<div class="no-shift">${tomorrowShift ? 'No shift tomorrow' : 'Schedule unavailable'}</div>`;
     }
 }
-function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
+let pendingTimeoffWarn = null;
+function closeTimeoffWarn() {
+    pendingTimeoffWarn = null;
+    $('timeoffApprovedWarnPopup').classList.remove('active');
+    $('popupOverlay').classList.remove('active');
+}
+function openApprovedTimeoffPopup() {
+    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const approved = timeoffRequests
+        .filter(r => r.status === 'approved' && r.end >= startOfToday)
+        .sort((a, b) => a.start - b.start);
+    $('timeoffListTitle').innerText = 'Time off approved';
+    $('timeoffListContent').innerHTML = approved.length
+        ? approved.map(r => `<div class="timeoff-list-item"><span><span class="name">${esc(r.empName || 'Employee')}</span><br>${formatDateShort(r.start)} – ${formatDateShort(r.end)}${r.reason && r.reason !== '(no reason given)' ? `<br><small>${esc(r.reason)}</small>` : ''}</span><span class="status-badge approved">approved</span></div>`).join('')
+        : '<div class="empty-state">No upcoming approved time off.</div>';
+    $('popupOverlay').classList.add('active');
+    $('timeoffListPopup').classList.add('active');
+}
+function openShiftEditor(empId, dayIdx, shiftIdx, groupKey, skipTimeoffWarning) {
     if (!canEditSchedule()) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts');
+    if (!skipTimeoffWarning && (shiftIdx === null || shiftIdx === undefined) &&
+        timeoffStatusFor(empId, addDays(weekStartDate, dayIdx)) === 'approved') {
+        const who = employees.find(e => e.id === empId)?.name || 'This employee';
+        pendingTimeoffWarn = () => openShiftEditor(empId, dayIdx, null, groupKey, true);
+        $('timeoffApprovedWarnText').innerText = `You already approved ${who}'s time off on ${formatDateShort(addDays(weekStartDate, dayIdx))}.`;
+        $('popupOverlay').classList.add('active');
+        $('timeoffApprovedWarnPopup').classList.add('active');
+        return;
+    }
     editingEmpId = empId; editingDayIdx = dayIdx; editingShiftRowId = shiftIdx; editingGroupKey = groupKey || activeScheduleGroups()[0].id;
     const emp = employees.find(e => e.id === empId);
     const shifts = getEffectiveShifts(emp, dayIdx);
@@ -5784,6 +5854,7 @@ async function confirmDenyTimeoff() {
     rebuildTimeoffMaps();
     renderTimeoffRequestsPanel();
     renderCalendar();
+    renderSchedule();
     closeDenyTimeoffPopup();
     const range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
     showToast(`Time-off DENIED for ${req.empName} (${range})`, 'denied');
@@ -5821,6 +5892,7 @@ window.decideTimeoff = async function (id, status) {
     rebuildTimeoffMaps();
     renderTimeoffRequestsPanel();
     renderCalendar();
+    renderSchedule();
     const range = `${formatDateShort(req.start)} – ${formatDateShort(req.end)}`;
     showToast(`Time-off approved for ${req.empName} (${range})`, 'success');
     api({
@@ -6795,6 +6867,13 @@ $('rotateCalendarFeedBtn').addEventListener('click', rotateCalendarFeedLink);
 $('closeEmployeeNotesBtn').addEventListener('click', closeEmployeeNotesPopup);
 $('saveEmployeeNoteBtn').addEventListener('click', saveEmployeeNote);
 $('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
+$('approvedTimeoffBtn').addEventListener('click', openApprovedTimeoffPopup);
+$('timeoffWarnBackBtn').addEventListener('click', closeTimeoffWarn);
+$('timeoffWarnScheduleBtn').addEventListener('click', () => {
+    const p = pendingTimeoffWarn;
+    closeTimeoffWarn();
+    if (p) p();
+});
 
 $('confirmChangeStatusBtn').addEventListener('click', confirmChangeStatus);
 $('prevMonthBtn').addEventListener('click', async () => {
@@ -6870,6 +6949,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeChangeStatusPopup();
 
     closeTimeoffDotPopup();
+    closeTimeoffWarn();
     closeDenyTimeoffPopup();
     closeEmployeeNotesPopup();
     closeCalendarSubscriptionPopup();
