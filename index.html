@@ -9,7 +9,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Arveit Schedules">
     <link rel="manifest" href="./manifest.webmanifest">
-    <link rel="icon" href="favicon.icon">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon.svg">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <style>
 :root {
@@ -1024,6 +1025,7 @@ td.shift-cell.unavail-conflict-hover {
             <label for="inviteOtpCode">Invite code</label>
             <input type="text" id="inviteOtpCode" placeholder="123456" inputmode="numeric" maxlength="15" autocomplete="one-time-code">
             <button class="login-btn" id="verifyInviteCodeBtn"><i class="fas fa-check"></i> Verify code</button>
+            <div class="login-hint"><a href="#" id="resendInviteBtn" style="color:#1e4a3b;font-weight:600;" onclick="event.preventDefault()">Send me a new code</a></div>
             <div class="login-hint"><a href="#" id="backToLoginFromOtp" style="color:#1e4a3b;font-weight:600;">Back to login</a></div>
         </div>
         <div id="resetForm" style="display:none;">
@@ -2563,7 +2565,11 @@ $('verifyInviteCodeBtn').addEventListener('click', async () => {
     if (!email) return loginMsg('Enter the email you were invited with.');
     if (!token) return loginMsg('Enter the code from your email.');
     const { data, error } = await sb.auth.verifyOtp({ email, token, type: 'invite' });
-    if (error) { loginMsg('Invalid or expired code. Check your email or ask your manager to resend the invite.'); return; }
+    if (error) {
+        loginMsg('Invalid or expired code. Tap "Send me a new code" below. Invites stay valid for 2 weeks.');
+        $('resendInviteBtn').style.display = '';
+        return;
+    }
     if (data?.session) {
         forcePasswordSet = true;
         showPasswordSetForm('Welcome! Set a password for your account.');
@@ -2572,6 +2578,17 @@ $('verifyInviteCodeBtn').addEventListener('click', async () => {
     }
 });
 $('backToLoginFromOtp').addEventListener('click', (e) => { e.preventDefault(); showLoginForm(); });
+$('resendInviteBtn').addEventListener('click', async () => {
+    const email = $('inviteOtpEmail').value.trim();
+    if (!email) return loginMsg('Enter the email you were invited with.');
+    const { data, error } = await sb.functions.invoke('send-email', { body: { action: 'resend_invite', email, force: true } });
+    if (error) {
+        let detail = '';
+        try { detail = JSON.parse(await error.context?.text?.() || '{}').error; } catch (_) {}
+        return loginMsg(detail || 'Could not send a new code. Try again shortly.');
+    }
+    loginMsg(data?.message || 'If a pending invite exists for that email, a new code is on its way.');
+});
 $('showInviteOtpBtn').addEventListener('click', (e) => { e.preventDefault(); showInviteOtpForm(); });
 $('backToLoginFromSignup').addEventListener('click', (e) => { e.preventDefault(); showLoginForm(); });
 $('showSignupBtn').addEventListener('click', (e) => { e.preventDefault(); showSignupForm(); });
@@ -2628,6 +2645,7 @@ $('savePwBtn').addEventListener('click', async () => {
     const { error } = await sb.auth.updateUser({ password: a });
     if (error) return loginMsg(error.message);
     forcePasswordSet = false;
+    await sb.rpc('complete_my_invite');
     history.replaceState(null, '', location.pathname);
     loginMsg('');
     const { data: fresh } = await sb.auth.getSession();
@@ -2647,7 +2665,7 @@ $('logoutBtn').addEventListener('click', () => sb.auth.signOut());
 
 /* ---------------- DATA LOADERS ---------------- */
 async function loadEmployees() {
-    let q = sb.from('profiles').select('*').eq('active', true).order('name');
+    let q = sb.from('profiles').select('*').eq('active', true).eq('invite_pending', false).order('name');
     if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
     const { data, error } = await q;
     if (error) {
