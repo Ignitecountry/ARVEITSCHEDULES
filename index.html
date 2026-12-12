@@ -1196,7 +1196,6 @@ td.shift-cell.unavail-conflict-hover {
             <i class="fas fa-file-alt"></i>
             <span id="draftNoticeText"><strong>Pending changes</strong> — approve to publish to everyone.</span>
             <div class="draft-actions">
-                <button class="btn-small btn-outline" id="saveSharedDraftBtn" type="button"><i class="fas fa-save"></i> Save draft</button>
                 <button class="btn-small btn-approve" id="approveDraftBtn"><i class="fas fa-check-circle"></i> Approve all</button>
                 <button class="btn-small btn-outline" id="discardDraftBtn" type="button"><i class="fas fa-undo"></i> Discard my changes</button>
             </div>
@@ -1204,7 +1203,7 @@ td.shift-cell.unavail-conflict-hover {
 
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
-            <button class="btn-small btn-outline" id="reloadSharedDraftBtn" type="button">Reload shared draft</button>
+            <button class="btn-small btn-approve" id="saveSharedDraftBtn" type="button"><i class="fas fa-save"></i> Save draft</button>
             <button class="btn-small btn-outline" id="deleteSharedDraftBtn" type="button">Delete shared draft</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
             <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Click or Enter to edit · drag to move · Alt+drag to duplicate · arrows navigate, Delete removes, 1–7 jump to day</span>
@@ -2724,6 +2723,7 @@ async function loadWeekShifts() {
     });
     employees.forEach(e => e.shifts.forEach(day => day.sort((a,b) => a.start.localeCompare(b.start))));
     cacheOfflineSchedule();
+    await loadOrderFallback();
     return true;
 }
 function validSharedDraft(draft) {
@@ -4670,6 +4670,49 @@ function renderTotalsRow(group, row, groupKey) {
     const cells = row.querySelectorAll('td');
     for (let d = 0; d < 7; d++) cells[d + 1].innerText = `${Math.round(tot[d] * 10) / 10}h`;
 }
+// Row order follows the last saved state (published shifts or the saved draft), never unsaved edits.
+// A week with no saved shifts reuses the order from the most recent earlier week that had shifts.
+let orderFallback = { key: '', map: {} };
+async function loadOrderFallback() {
+    orderFallback = { key: weekKey(weekStartDate), map: {} };
+    if (!currentUser?.companyId || offlineScheduleMode) return;
+    const { data, error } = await sb.from('shifts').select('user_id,shift_date,start_time')
+        .eq('company_id', currentUser.companyId)
+        .gte('shift_date', ymd(addDays(weekStartDate, -56)))
+        .lt('shift_date', ymd(weekStartDate));
+    if (error || !data?.length) return;
+    const latestWeek = data.map(r => ymd(mondayOf(parseYmd(r.shift_date)))).sort().pop();
+    data.forEach(r => {
+        if (ymd(mondayOf(parseYmd(r.shift_date))) !== latestWeek) return;
+        const [h, m] = String(r.start_time || '').split(':').map(Number);
+        if (!Number.isFinite(h)) return;
+        const mins = h * 60 + (m || 0);
+        orderFallback.map[r.user_id] = Math.min(orderFallback.map[r.user_id] ?? Infinity, mins);
+    });
+}
+function sortByEarliestStart(members) {
+    const p = canEditSchedule() ? pendingWeeks.get(weekKey(weekStartDate)) : null;
+    let source = null;
+    if (p) {
+        try { source = p.sharedSavedShifts ? JSON.parse(p.sharedSavedShifts) : p.base; } catch (_) { source = p.base; }
+    }
+    const earliest = emp => {
+        const days = (source && source[emp.id]) || emp.shifts || [];
+        let min = Infinity;
+        days.forEach(day => (day || []).forEach(shift => {
+            const [h, m] = String(shift.start || '').split(':').map(Number);
+            if (Number.isFinite(h)) min = Math.min(min, h * 60 + (m || 0));
+        }));
+        return min;
+    };
+    let keyed = members.map(emp => ({ emp, key: earliest(emp) }));
+    if (keyed.every(x => x.key === Infinity) && orderFallback.key === weekKey(weekStartDate)) {
+        keyed = keyed.map(x => ({ emp: x.emp, key: orderFallback.map[x.emp.id] ?? Infinity }));
+    }
+    return keyed
+        .sort((a, b) => (a.key === b.key ? 0 : a.key - b.key) || a.emp.name.localeCompare(b.emp.name))
+        .map(x => x.emp);
+}
 function renderSchedule() {
     const end = addDays(weekStartDate, 6);
     const mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -4689,7 +4732,7 @@ function renderSchedule() {
         </div>`).join('');
     [...$('scheduleGroups').querySelectorAll('.schedule-group')].forEach((section, index) => {
         const group = activeScheduleGroups()[index];
-        const members = employees.filter(emp => (emp.types || []).includes(group.id));
+        const members = sortByEarliestStart(employees.filter(emp => (emp.types || []).includes(group.id)));
         renderGroupTable(section.querySelector('tbody'), members, group.id);
         renderTotalsRow(members, section.querySelector('tfoot tr'), group.id);
     });
@@ -4701,8 +4744,8 @@ function renderSchedule() {
             ? 'Shared draft saved — employees see only the published schedule.'
             : 'Unsaved changes on this device — save draft to share with managers.';
     $('approveDraftBtn').disabled = offlineScheduleMode;
-    $('saveSharedDraftBtn').disabled = offlineScheduleMode;
-    $('reloadSharedDraftBtn').style.display = isManagerOrAssistant() ? '' : 'none';
+    $('saveSharedDraftBtn').disabled = offlineScheduleMode || !activeDraft;
+    $('saveSharedDraftBtn').style.display = isManagerOrAssistant() ? '' : 'none';
     $('deleteSharedDraftBtn').style.display = isManagerOrAssistant() && sharedDraftWeeks.get(weekKey(weekStartDate))?.draft ? '' : 'none';
     $('approveDraftBtn').title = offlineScheduleMode ? 'Reconnect to review and publish this draft' : '';
     applyScheduleView();
@@ -6749,7 +6792,6 @@ $('copyNextWeekBtn').addEventListener('click', copyToNextWeek);
 $('approveDraftBtn').addEventListener('click', approveAllChanges);
 $('discardDraftBtn').addEventListener('click', discardAllChanges);
 $('saveSharedDraftBtn').addEventListener('click', saveSharedScheduleDraft);
-$('reloadSharedDraftBtn').addEventListener('click', reloadSharedDraft);
 $('deleteSharedDraftBtn').addEventListener('click', deleteSharedDraft);
 $('requestTimeOffBtn').addEventListener('click', openTimeoffPopup);
 $('timeoffStartInput').addEventListener('change', checkTimeoffWarning);
