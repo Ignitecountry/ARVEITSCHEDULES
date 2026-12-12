@@ -1221,6 +1221,16 @@ td.shift-cell.unavail-conflict-hover {
 
     <div id="managementTabPanel" class="hidden" role="tabpanel" aria-labelledby="managementTab">
     <div class="manager-panel-grid hidden" id="managerPanelGrid">
+        <div class="panel-card" id="scheduleCustomizationCard">
+            <div class="panel-header"><h3><i class="fas fa-sliders-h"></i> Schedule settings</h3></div>
+            <div class="schedule-settings-actions">
+                <button class="btn-small btn-outline" id="staffingSettingsBtn" type="button"><i class="fas fa-sliders-h"></i> Edit minimums</button>
+                <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" type="button"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
+                <button class="btn-small btn-outline" id="lunchSettingsBtn" type="button"><i class="fas fa-utensils"></i> Lunch reminders</button>
+                <button class="btn-small btn-outline" id="manageDailyTasksSettingsBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily assignments</button>
+                <button class="btn-small btn-outline" id="weeklyReportSettingsBtn" type="button"><i class="fas fa-clock"></i> Manager reports</button>
+            </div>
+        </div>
         <div class="panel-card" id="scheduleRolesSettingsCard">
             <div class="panel-header"><h3><i class="fas fa-list"></i> Schedule roles</h3></div>
             <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Add or rename schedule blocks and positions. Deleting a block permanently deletes its shifts; deleting a position keeps old shifts. At least one block is required.</p>
@@ -1281,16 +1291,6 @@ td.shift-cell.unavail-conflict-hover {
                 <i class="fas fa-credit-card"></i> Manage subscription
             </button>
         </div>
-        </div>
-        <div class="panel-card" id="scheduleCustomizationCard">
-            <div class="panel-header"><h3><i class="fas fa-sliders-h"></i> Schedule settings</h3></div>
-            <div class="schedule-settings-actions">
-                <button class="btn-small btn-outline" id="staffingSettingsBtn" type="button"><i class="fas fa-sliders-h"></i> Edit minimums</button>
-                <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" type="button"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
-                <button class="btn-small btn-outline" id="lunchSettingsBtn" type="button"><i class="fas fa-utensils"></i> Lunch reminders</button>
-                <button class="btn-small btn-outline" id="manageDailyTasksSettingsBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily assignments</button>
-                <button class="btn-small btn-outline" id="weeklyReportSettingsBtn" type="button"><i class="fas fa-clock"></i> Manager reports</button>
-            </div>
         </div>
       <div class="panel-card" style="grid-column:1 / -1;">
     <div class="panel-header">
@@ -3172,8 +3172,9 @@ function renderScheduleRolesSettings() {
 }
 function drawScheduleRolesSettings() {
     const groups = activeScheduleGroups(scheduleRoleDraft);
-    $('scheduleRolesSettings').innerHTML = groups.map(group => `
-        <div class="daily-section-editor" data-role-group="${esc(group.id)}">
+    const blockColors = ['#e3f2ea', '#fdf1d6', '#e1ecfb', '#f8e4ee', '#ece5f8', '#e0f4f3'];
+    $('scheduleRolesSettings').innerHTML = groups.map((group, gi) => `
+        <div class="daily-section-editor" data-role-group="${esc(group.id)}" style="background:${blockColors[gi % blockColors.length]};">
             <label>Block name <input type="text" maxlength="80" data-group-field="name" value="${esc(group.name)}"></label>
             <label>Schedule heading <input type="text" maxlength="80" data-group-field="title" value="${esc(group.title)}"></label>
             <p style="font-size:.75rem;margin:8px 0;">Schedule positions</p>
