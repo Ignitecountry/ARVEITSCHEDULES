@@ -271,7 +271,8 @@ td.shift-cell.unavail-conflict-hover {
 .draft-banner i { color:#b3862d; font-size:1rem; }
 .draft-banner .draft-actions { margin-left:auto; display:flex; gap:6px; flex-wrap:wrap; }
 .hidden { display:none !important; }
-.manager-panel-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:22px; }
+.manager-right-col { display:flex; flex-direction:column; gap:16px; min-width:0; }
+.manager-panel-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:22px; align-items:start; }
 .panel-card { background:#fff; border-radius:20px; border:1px solid #e0eae4; padding:16px; box-shadow:0 4px 12px rgba(0,20,10,.02); }
 .panel-card .panel-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:6px; }
 .panel-card .panel-header h3 { font-size:1rem; font-weight:600; color:#1e3f34; display:flex; align-items:center; gap:6px; }
@@ -1220,16 +1221,13 @@ td.shift-cell.unavail-conflict-hover {
 
     <div id="managementTabPanel" class="hidden" role="tabpanel" aria-labelledby="managementTab">
     <div class="manager-panel-grid hidden" id="managerPanelGrid">
-        <div class="panel-card" id="scheduleCustomizationCard">
-            <div class="panel-header"><h3><i class="fas fa-sliders-h"></i> Schedule settings</h3></div>
-            <div class="schedule-settings-actions">
-                <button class="btn-small btn-outline" id="staffingSettingsBtn" type="button"><i class="fas fa-sliders-h"></i> Edit minimums</button>
-                <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" type="button"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
-                <button class="btn-small btn-outline" id="lunchSettingsBtn" type="button"><i class="fas fa-utensils"></i> Lunch reminders</button>
-                <button class="btn-small btn-outline" id="manageDailyTasksSettingsBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily assignments</button>
-                <button class="btn-small btn-outline" id="weeklyReportSettingsBtn" type="button"><i class="fas fa-clock"></i> Manager reports</button>
-            </div>
+        <div class="panel-card" id="scheduleRolesSettingsCard">
+            <div class="panel-header"><h3><i class="fas fa-list"></i> Schedule roles</h3></div>
+            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Add or rename schedule blocks and positions. Deleting a block permanently deletes its shifts; deleting a position keeps old shifts. At least one block is required.</p>
+            <div id="scheduleRolesSettings"></div>
+            <button class="btn-small" id="saveScheduleRolesBtn" type="button">Save schedule roles</button>
         </div>
+        <div class="manager-right-col">
         <div class="panel-card">
             <div class="panel-header"><h3><i class="fas fa-user-plus"></i> Invite team</h3></div>
             <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Send a login link to new team members.</p>
@@ -1283,12 +1281,16 @@ td.shift-cell.unavail-conflict-hover {
                 <i class="fas fa-credit-card"></i> Manage subscription
             </button>
         </div>
-
-        <div class="panel-card" id="scheduleRolesSettingsCard">
-            <div class="panel-header"><h3><i class="fas fa-list"></i> Schedule roles</h3></div>
-            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Add or rename schedule blocks and positions. Deleting a block permanently deletes its shifts; deleting a position keeps old shifts. At least one block is required.</p>
-            <div id="scheduleRolesSettings"></div>
-            <button class="btn-small" id="saveScheduleRolesBtn" type="button">Save schedule roles</button>
+        </div>
+        <div class="panel-card" id="scheduleCustomizationCard">
+            <div class="panel-header"><h3><i class="fas fa-sliders-h"></i> Schedule settings</h3></div>
+            <div class="schedule-settings-actions">
+                <button class="btn-small btn-outline" id="staffingSettingsBtn" type="button"><i class="fas fa-sliders-h"></i> Edit minimums</button>
+                <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" type="button"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
+                <button class="btn-small btn-outline" id="lunchSettingsBtn" type="button"><i class="fas fa-utensils"></i> Lunch reminders</button>
+                <button class="btn-small btn-outline" id="manageDailyTasksSettingsBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily assignments</button>
+                <button class="btn-small btn-outline" id="weeklyReportSettingsBtn" type="button"><i class="fas fa-clock"></i> Manager reports</button>
+            </div>
         </div>
       <div class="panel-card" style="grid-column:1 / -1;">
     <div class="panel-header">
