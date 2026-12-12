@@ -15,9 +15,11 @@
 :root {
     --company-primary: #195e49;
     --company-accent: #d4a74c;
+    font-size:125%;
 }
 *{
      margin:0; padding:0; box-sizing:border-box; font-family:system-ui,'Segoe UI',Roboto,'Helvetica Neue',sans-serif; }
+button, input, select, textarea { font-size:1rem; }
 body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; display:flex; justify-content:center; align-items:flex-start; }
 .login-screen { background:linear-gradient(135deg,var(--company-primary) 0%,var(--company-accent) 100%) !important; }
 .login-btn, .btn-invite { background:var(--company-primary) !important; }
@@ -728,7 +730,7 @@ td.shift-cell.unavail-conflict-hover {
 .change-role-popup.active { display:block; }
 .change-role-popup h3 { margin-bottom:16px; color:#1e4a3b; font-size:1.05rem; }
 .change-role-popup label { display:block; font-size:.8rem; color:#4b6b5e; margin-bottom:4px; font-weight:500; }
-.change-role-popup select { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
+.change-role-popup select, .change-role-popup input { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
 .change-role-popup select:focus { outline:2px solid #a8c9b9; border-color:transparent; }
 
         /* ============================================================
@@ -889,16 +891,17 @@ td.shift-cell.unavail-conflict-hover {
         width:100%;
         padding:10px;
     }
-    .calendar-grid { gap:4px; }
+    .calendar-grid { grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
+    .calendar-section .section-header { flex-wrap:wrap; gap:8px; }
     .cal-day {
-        aspect-ratio:1 / 1;
+        aspect-ratio:auto;
         min-height:64px;
         min-width:0;
         border-radius:8px;
         padding:4px 2px;
         font-size:.8rem;
     }
-    .cal-day-name { font-size:.55rem; padding:3px 0; }
+    .cal-day-name { font-size:.65rem; padding:3px 0; }
     .cal-day .day-number { font-size:.8rem; }
     .cal-day .event-title { font-size:.55rem; }
 
@@ -913,13 +916,13 @@ td.shift-cell.unavail-conflict-hover {
     .shifts-table td:first-child { padding-left:8px; }
 
     .employee-cell .name { font-size:.8rem; }
-    .employee-cell .role-tag { font-size:.58rem; }
-    .employee-cell .week-total { font-size:.62rem; padding:1px 7px; }
+    .employee-cell .role-tag { font-size:.7rem; }
+    .employee-cell .week-total { font-size:.7rem; padding:1px 7px; }
 
     .shift-block { padding:5px 4px; min-height:46px; font-size:.68rem; }
     .shift-block .time { font-size:.68rem; }
-    .shift-block .position { font-size:.56rem; }
-    .shift-block .hours { font-size:.56rem; }
+    .shift-block .position { font-size:.7rem; }
+    .shift-block .hours { font-size:.7rem; }
 
     .btn-small { font-size:.72rem; padding:7px 12px; }
     .panel-card { padding:14px; }
@@ -948,10 +951,10 @@ td.shift-cell.unavail-conflict-hover {
 @media (max-width:380px) {
     .brand h1 { font-size:1.15rem; }
     .shifts-table { min-width:560px; }
-    .cal-day-name { font-size:.5rem; }
 }
 @media print {
     @page { size:landscape; margin:0.35in; }
+    :root { font-size:100%; }
     body * { visibility:hidden !important; }
     .schedule-section,
     .schedule-section .schedule-header-bar,
@@ -1123,6 +1126,34 @@ td.shift-cell.unavail-conflict-hover {
             <span class="count-badge" id="myTimeoffCount">0 requests</span>
         </div>
         <div class="my-timeoff-list" id="myTimeoffList"><div class="empty-state">No time-off requests yet.</div></div>
+        <div class="my-timeoff-list" id="myTimeoffList"><div class="empty-state">No time-off requests yet.</div></div>
+    </div>
+
+    <!-- ===== SHIFT SWAPS ===== -->
+    <div class="panel-card hidden" id="shiftSwapsPanel" style="margin-bottom:16px;">
+        <div class="panel-header">
+            <h3><i class="fas fa-right-left"></i> Shift swaps</h3>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <span class="count-badge" id="shiftSwapCount">0 open</span>
+                <button class="btn-small btn-timeoff" id="requestSwapBtn"><i class="fas fa-right-left"></i> Request swap</button>
+            </div>
+        </div>
+        <div id="shiftSwapList"><div class="empty-state">No swap requests.</div></div>
+    </div>
+    <div class="change-role-popup" id="swapPopup">
+        <h3><i class="fas fa-right-left"></i> Request a shift swap</h3>
+        <label for="swapMyShift">Your shift</label>
+        <select id="swapMyShift"></select>
+        <label for="swapCoworker">Swap with</label>
+        <select id="swapCoworker"></select>
+        <label for="swapTheirShift">Their shift</label>
+        <select id="swapTheirShift"></select>
+        <label for="swapNote">Note (optional)</label>
+        <input type="text" id="swapNote" maxlength="300" placeholder="Reason or details">
+        <div style="display:flex;gap:8px;justify-content:flex-end;">
+            <button class="btn-small btn-outline" id="cancelSwapBtn">Cancel</button>
+            <button class="btn-small btn-timeoff" id="sendSwapBtn">Send request</button>
+        </div>
     </div>
 
     <div class="calendar-section">
@@ -1165,13 +1196,16 @@ td.shift-cell.unavail-conflict-hover {
             <i class="fas fa-file-alt"></i>
             <span id="draftNoticeText"><strong>Pending changes</strong> — approve to publish to everyone.</span>
             <div class="draft-actions">
+                <button class="btn-small btn-outline" id="saveSharedDraftBtn" type="button"><i class="fas fa-save"></i> Save draft</button>
                 <button class="btn-small btn-approve" id="approveDraftBtn"><i class="fas fa-check-circle"></i> Approve all</button>
-                <button class="btn-small btn-outline" id="discardDraftBtn"><i class="fas fa-trash"></i> Discard</button>
+                <button class="btn-small btn-outline" id="discardDraftBtn" type="button"><i class="fas fa-undo"></i> Discard my changes</button>
             </div>
         </div>
 
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
+            <button class="btn-small btn-outline" id="reloadSharedDraftBtn" type="button">Reload shared draft</button>
+            <button class="btn-small btn-outline" id="deleteSharedDraftBtn" type="button">Delete shared draft</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
             <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Click or Enter to edit · drag to move · Alt+drag to duplicate · arrows navigate, Delete removes, 1–7 jump to day</span>
         </div>
@@ -1194,6 +1228,7 @@ td.shift-cell.unavail-conflict-hover {
                 <button class="btn-small btn-outline" id="timeoffNoticeSettingsBtn" type="button"><i class="fas fa-calendar-minus"></i> Time-off notice</button>
                 <button class="btn-small btn-outline" id="lunchSettingsBtn" type="button"><i class="fas fa-utensils"></i> Lunch reminders</button>
                 <button class="btn-small btn-outline" id="manageDailyTasksSettingsBtn" type="button"><i class="fas fa-clipboard-list"></i> Manage daily assignments</button>
+                <button class="btn-small btn-outline" id="weeklyReportSettingsBtn" type="button"><i class="fas fa-clock"></i> Manager reports</button>
             </div>
         </div>
         <div class="panel-card">
@@ -1220,22 +1255,6 @@ td.shift-cell.unavail-conflict-hover {
                     <i class="fas fa-paper-plane"></i> Send invite
                 </button>
             </div>
-        </div>
-
-        <div class="panel-card" id="weeklyReportSettingsCard">
-            <div class="panel-header"><h3><i class="fas fa-clock"></i> Manager report</h3></div>
-            <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Reports are sent at 8:00 AM and cover the previous full period. Monthly reports are sent on the first Monday.</p>
-            <label for="weeklyReportFrequencySelect" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Report frequency</label>
-            <select id="weeklyReportFrequencySelect" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;background:white;color:#1e2b2f;margin-bottom:10px;">
-                <option value="weekly">Weekly (every Monday)</option>
-                <option value="biweekly">Biweekly (every other Monday)</option>
-                <option value="monthly">Monthly (first Monday)</option>
-            </select>
-            <label for="weeklyReportTimezoneSelect" style="display:block;font-size:.8rem;color:#4b6b5e;margin-bottom:4px;">Company timezone</label>
-            <select id="weeklyReportTimezoneSelect" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;background:white;color:#1e2b2f;margin-bottom:10px;">
-                <option value="America/Denver">America/Denver (Mountain Time)</option>
-            </select>
-            <button class="btn-small btn-outline" id="saveWeeklyReportSettingsBtn" type="button">Save report settings</button>
         </div>
 
         <div class="panel-card" id="companyBrandingSettingsCard">
@@ -1266,7 +1285,7 @@ td.shift-cell.unavail-conflict-hover {
             </button>
         </div>
 
-        <div class="panel-card" id="scheduleRolesSettingsCard" style="grid-column:1 / -1;">
+        <div class="panel-card" id="scheduleRolesSettingsCard">
             <div class="panel-header"><h3><i class="fas fa-list"></i> Schedule roles</h3></div>
             <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Add or rename schedule blocks and positions. Deleting a block permanently deletes its shifts; deleting a position keeps old shifts. At least one block is required.</p>
             <div id="scheduleRolesSettings"></div>
@@ -1285,6 +1304,25 @@ td.shift-cell.unavail-conflict-hover {
 </div>
 
 <div class="popup-overlay" id="popupOverlay"></div>
+
+<div class="staffing-settings-popup" id="weeklyReportSettingsPopup" role="dialog" aria-modal="true" aria-labelledby="weeklyReportSettingsTitle">
+    <h3 id="weeklyReportSettingsTitle"><i class="fas fa-clock"></i> Manager report</h3>
+    <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Reports are sent at 8:00 AM and cover the previous full period. Monthly reports are sent on the first Monday.</p>
+    <label for="weeklyReportFrequencySelect">Report frequency</label>
+    <select id="weeklyReportFrequencySelect" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;background:white;color:#1e2b2f;margin-bottom:10px;">
+        <option value="weekly">Weekly (every Monday)</option>
+        <option value="biweekly">Biweekly (every other Monday)</option>
+        <option value="monthly">Monthly (first Monday)</option>
+    </select>
+    <label for="weeklyReportTimezoneSelect">Company timezone</label>
+    <select id="weeklyReportTimezoneSelect" style="width:100%;padding:8px 10px;border:1px solid #d0dfd7;border-radius:10px;background:white;color:#1e2b2f;margin-bottom:10px;">
+        <option value="America/Denver">America/Denver (Mountain Time)</option>
+    </select>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="closeWeeklyReportSettingsBtn" type="button">Close</button>
+        <button class="btn-small" id="saveWeeklyReportSettingsBtn" type="button">Save report settings</button>
+    </div>
+</div>
 
 <div class="shift-editor-popup" id="shiftEditorPopup">
     <h3><i class="fas fa-pen"></i> <span id="shiftEditorTitle">Edit shift (pending)</span></h3>
@@ -1624,6 +1662,21 @@ td.shift-cell.unavail-conflict-hover {
 </div>
 
 
+    <div class="change-role-popup" id="editEmployeeInfoPopup">
+    <h3><i class="fas fa-user-edit"></i> Edit employee information</h3>
+    <p style="font-size:.85rem;color:#5b746a;margin-bottom:12px;">Changing the email also changes the employee's sign-in email.</p>
+    <label for="employeeInfoName">Name</label>
+    <input id="employeeInfoName" maxlength="120" autocomplete="off">
+    <label for="employeeInfoEmail">Email</label>
+    <input id="employeeInfoEmail" type="email" maxlength="254" autocomplete="off">
+    <label for="employeeInfoPhone">Phone</label>
+    <input id="employeeInfoPhone" type="tel" maxlength="30" autocomplete="off">
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelEmployeeInfoBtn">Cancel</button>
+        <button class="btn-small" id="saveEmployeeInfoBtn"><i class="fas fa-check"></i> Save</button>
+    </div>
+</div>
+
     <div class="change-role-popup" id="changeRolePopup">
     <h3><i class="fas fa-user-tag"></i> Change role</h3>
     <p id="changeRoleIntro" style="font-size:.85rem;color:#5b746a;margin-bottom:12px;"></p>
@@ -1794,7 +1847,7 @@ const DEFAULT_COMPANY_TIMEZONE = 'America/Denver';
 const FEATURE_FLAG_KEYS = [
     'mobile_day_view', 'weekly_reports', 'team_broadcasts', 'offline_edits',
     'time_off_requests', 'daily_server_sections', 'coverage_suggestions',
-    'web_push_notifications'
+    'web_push_notifications', 'shift_swaps'
 ];
 let companyTimezone = DEFAULT_COMPANY_TIMEZONE;
 let companyFeatures = {};
@@ -1890,6 +1943,7 @@ let today = dateInTimezone(new Date(), companyTimezone);
 let currentYear = today.getFullYear(), currentMonth = today.getMonth();
 let weekStartDate = mondayOf(today);
 const pendingWeeks = new Map();
+const sharedDraftWeeks = new Map();
 const PENDING_DRAFT_PREFIX = 'arveit-pending-schedule-v1:';
 let offlineScheduleMode = false;
 let offlineScheduleAvailable = false;
@@ -2108,6 +2162,8 @@ function isNetworkUnavailable(error) {
 function showOfflineSchedule(message = '') {
     restorePendingScheduleDrafts(currentUser?.id);
     offlineScheduleMode = true;
+    todayShift = null;
+    tomorrowShift = null;
     $('appContainer').classList.add('offline-schedule-mode');
     $('offlineScheduleBanner').classList.remove('hidden');
     const savedTime = lastOfflineScheduleAt
@@ -2357,6 +2413,8 @@ async function handleSignedIn(session) {
         types: Array.isArray(p.types) && p.types.length ? p.types : (p.type ? [p.type] : []),
         job: p.job || ''
     };
+    todayShift = null;
+    tomorrowShift = null;
     const savedCompanySettings = readOfflineCache(p.id);
     if (savedCompanySettings?.companyTimezone) updateCompanyTimezone(savedCompanySettings.companyTimezone);
     companyFeatures = savedCompanySettings?.companyFeatures &&
@@ -2412,8 +2470,11 @@ async function handleAuthChange(event, session) {
             catch (error) { console.warn('Could not clear offline schedule drafts:', error); }
         }
         pendingWeeks.clear();
+        sharedDraftWeeks.clear();
         clearOfflineScheduleMode();
         currentUser = null;
+        todayShift = null;
+        tomorrowShift = null;
         companyFeatures = {};
         scheduleRoleSettings = structuredClone(DEFAULT_SCHEDULE_ROLES);
         scheduleRoleRevision = 0;
@@ -2665,12 +2726,121 @@ async function loadWeekShifts() {
     cacheOfflineSchedule();
     return true;
 }
+function validSharedDraft(draft) {
+    return draft && ['shifts', 'base'].every(key =>
+        draft[key] && typeof draft[key] === 'object' && !Array.isArray(draft[key]) &&
+        Object.values(draft[key]).every(days => Array.isArray(days) && days.length === 7 &&
+            days.every(day => Array.isArray(day) && day.every(shift =>
+                shift && typeof shift.start === 'string' && typeof shift.end === 'string' &&
+                typeof shift.position === 'string' && Number.isFinite(shift.hours)
+            )))
+    );
+}
+async function loadSharedScheduleDraft(date, replaceLocal = false) {
+    if (!isManagerOrAssistant() || !currentUser?.companyId) return false;
+    const key = weekKey(date);
+    const { data, error } = await sb.from('shared_schedule_drafts')
+        .select('generation, revision, draft').eq('company_id', currentUser.companyId)
+        .eq('week_start', ymd(date)).maybeSingle();
+    if (error) {
+        sharedDraftWeeks.delete(key);
+        showToast('Could not load shared draft: ' + error.message, 'denied');
+        return false;
+    }
+    if (data?.draft && !validSharedDraft(data.draft)) {
+        sharedDraftWeeks.delete(key);
+        showToast('The shared schedule draft is invalid and could not be loaded', 'denied');
+        return false;
+    }
+    const shared = { generation: data?.generation ?? 0, revision: data?.revision ?? 0, draft: data?.draft || null };
+    sharedDraftWeeks.set(key, shared);
+    const local = pendingWeeks.get(key);
+    const localUnchanged = local?.sharedSavedShifts && local.sharedSavedShifts === JSON.stringify(local.shifts);
+    if (replaceLocal || !local || localUnchanged) {
+        if (shared.draft) {
+            const draft = structuredClone(shared.draft);
+            [draft.shifts, draft.base].forEach(daysByEmployee => Object.values(daysByEmployee).forEach(days =>
+                days.forEach(day => day.forEach(shift => { shift.position = canonicalPosition(shift.position); }))
+            ));
+            draft.sharedSavedShifts = JSON.stringify(draft.shifts);
+            pendingWeeks.set(key, draft);
+        } else {
+            pendingWeeks.delete(key);
+        }
+        persistPendingScheduleDrafts();
+    }
+    return true;
+}
+async function saveSharedScheduleDraft() {
+    if (!isManagerOrAssistant()) return showToast('Reconnect as a manager to save a shared draft', 'warning');
+    const date = new Date(weekStartDate), key = weekKey(date);
+    const draft = pendingWeeks.get(key);
+    if (!draft) return;
+    if (!sharedDraftWeeks.has(key) && !await loadSharedScheduleDraft(date)) return;
+    if (pendingWeeks.get(key) !== draft) {
+        if (weekKey(weekStartDate) === key) renderSchedule();
+        return showToast('The shared draft changed. Review it before saving.', 'warning');
+    }
+    const state = sharedDraftWeeks.get(key);
+    const payload = structuredClone({ shifts: draft.shifts, base: draft.base });
+    if (!validSharedDraft(payload)) {
+        return showToast('This draft has an incomplete baseline or invalid shifts. Recreate it before sharing.', 'denied');
+    }
+    const button = $('saveSharedDraftBtn');
+    button.disabled = true;
+    const { data, error } = await sb.rpc('save_shared_schedule_draft', {
+        p_company_id: currentUser.companyId, p_week_start: ymd(date),
+        p_generation: state.generation, p_draft: payload
+    });
+    button.disabled = false;
+    if (error) return showToast('Could not save shared draft: ' + error.message, 'denied');
+    sharedDraftWeeks.set(key, { generation: data.generation, revision: data.revision, draft: payload });
+    if (pendingWeeks.get(key) === draft) draft.sharedSavedShifts = JSON.stringify(payload.shifts);
+    persistPendingScheduleDrafts();
+    if (weekKey(weekStartDate) === key) renderSchedule();
+    showToast('Draft saved for managers and assistants', 'success');
+}
+async function reloadSharedDraft() {
+    if (!isManagerOrAssistant()) return showToast('Reconnect to load a shared draft', 'warning');
+    const date = new Date(weekStartDate), key = weekKey(date), local = pendingWeeks.get(key);
+    if (local && local.sharedSavedShifts !== JSON.stringify(local.shifts) &&
+        !confirm('Reloading will discard your unsaved changes for this week. Continue?')) return;
+    if (!await loadSharedScheduleDraft(date, true)) return;
+    if (weekKey(weekStartDate) === key) renderSchedule();
+    showToast(sharedDraftWeeks.get(key).draft ? 'Shared draft loaded' : 'No shared draft for this week');
+}
+async function deleteSharedDraft() {
+    if (!isManagerOrAssistant()) return showToast('Reconnect to delete a shared draft', 'warning');
+    const date = new Date(weekStartDate), key = weekKey(date);
+    if (!sharedDraftWeeks.has(key) && !await loadSharedScheduleDraft(date)) return;
+    const state = sharedDraftWeeks.get(key);
+    if (!state.draft) return showToast('There is no shared draft for this week', 'warning');
+    if (!confirm('Delete this shared draft for all managers and assistants? Published shifts will not change.')) return;
+    const { data, error } = await sb.rpc('delete_shared_schedule_draft', {
+        p_company_id: currentUser.companyId, p_week_start: ymd(date),
+        p_generation: state.generation, p_revision: state.revision
+    });
+    if (error) return showToast('Could not delete shared draft: ' + error.message, 'denied');
+    sharedDraftWeeks.set(key, { generation: data.generation, revision: data.revision, draft: null });
+    const local = pendingWeeks.get(key);
+    if (local) delete local.sharedSavedShifts;
+    persistPendingScheduleDrafts();
+    if (weekKey(weekStartDate) === key) renderSchedule();
+    showToast('Shared draft deleted; your local changes are still on this device', 'success');
+}
 async function loadTodayShift() {
     const tomorrowYmd = ymd(addDays(today, 1));
     const todayYmd = ymd(today);
-    const { data } = await sb.from('shifts').select('*')
+    const { data, error } = await sb.from('shifts').select('*')
         .eq('user_id', currentUser.id)
         .in('shift_date', [todayYmd, tomorrowYmd]);
+    if (error) {
+        todayShift = null;
+        tomorrowShift = null;
+        console.error('Could not load personal shifts:', error);
+        showToast('Could not load your today and tomorrow shifts: ' + error.message, 'warning');
+        return;
+    }
     const rows = data || [];
     const buildShift = r => {
         const c = calcHours(r.start_time, r.end_time);
@@ -3165,6 +3335,7 @@ async function saveScheduleRoleSettings() {
     renderScheduleRolesSettings();
     if (!await loadEmployees()) return;
     if (!await loadWeekShifts()) return;
+    await loadTodayShift();
     renderSchedule();
     renderEmployeeRolesPanel();
     renderCalendar();
@@ -3179,6 +3350,18 @@ async function loadWeeklyReportSettings() {
     if (error) return showToast('Could not load weekly report settings: ' + error.message, 'denied');
     populateWeeklyReportTimezones(data?.timezone || 'America/Denver');
     $('weeklyReportFrequencySelect').value = data?.frequency || 'weekly';
+}
+function openWeeklyReportSettings() {
+    if (!isManagerOrAssistant() || !isFeatureEnabled('weekly_reports')) return;
+    $('popupOverlay').classList.add('active');
+    $('weeklyReportSettingsPopup').classList.add('active');
+    $('weeklyReportFrequencySelect').focus();
+}
+function closeWeeklyReportSettings() {
+    if (!$('weeklyReportSettingsPopup').classList.contains('active')) return;
+    $('weeklyReportSettingsPopup').classList.remove('active');
+    $('popupOverlay').classList.remove('active');
+    $('weeklyReportSettingsBtn').focus();
 }
 async function saveWeeklyReportSettings() {
     if (!isManagerOrAssistant()) return showToast('Only managers and assistant managers can change report settings', 'denied');
@@ -3204,10 +3387,11 @@ async function saveWeeklyReportSettings() {
     const timezoneChanged = updateCompanyTimezone(timezone);
     if (timezoneChanged) {
         await loadWeekShifts();
-        if (currentUser.role === 'employee') await loadTodayShift();
+        await loadTodayShift();
         renderCalendar();
         renderSchedule();
     }
+    closeWeeklyReportSettings();
     showToast('Report schedule saved', 'success');
 }
 function renderAnnouncementManagementList() {
@@ -3573,7 +3757,6 @@ function setManagerTab(tab) {
 function applyRoleUI() {
     const m = isManagerOrAssistant();
     const scheduleManager = canEditSchedule();
-    const managerRole = ['manager', 'assistant'].includes(currentUser?.role);
     $('managerTools').style.display = scheduleManager ? 'flex' : 'none';
     const manageDailyTasksBtn = $('manageDailyTasksBtn');
     if (manageDailyTasksBtn) {
@@ -3584,8 +3767,7 @@ function applyRoleUI() {
     $('copyNextWeekBtn').style.display = m ? 'inline-flex' : 'none';
     $('dailyTotalsRow').style.display = scheduleManager ? 'flex' : 'none';
     $('employeeLockNote').style.display = scheduleManager ? 'none' : 'inline';
-    $('todayCard').classList.toggle('hidden', managerRole);
-    $('tomorrowCard').classList.toggle('hidden', managerRole);
+    updateTodayCard();
     $('employeeTimeoffBar').classList.remove('hidden');
     const timeoffEnabled = isFeatureEnabled('time_off_requests');
     $('employeeTimeoffBar').classList.toggle('hidden', !timeoffEnabled);
@@ -3596,11 +3778,13 @@ function applyRoleUI() {
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
     $('managerTimeoffPanel').style.display = m && timeoffEnabled ? '' : 'none';
     $('myTimeoffPanel').classList.toggle('hidden', currentUser?.role !== 'employee' || !timeoffEnabled);
-    $('weeklyReportSettingsCard').style.display = m && isFeatureEnabled('weekly_reports') ? '' : 'none';
+    renderShiftSwaps();
+    const showReports = m && isFeatureEnabled('weekly_reports');
+    $('weeklyReportSettingsBtn').style.display = showReports ? 'inline-flex' : 'none';
     const brandingCard = $('companyBrandingSettingsCard');
     if (brandingCard) brandingCard.style.display = isManager() ? '' : 'none';
     $('scheduleRolesSettingsCard').style.display = isManager() ? '' : 'none';
-    $('scheduleCustomizationCard').style.display = isManager() ? '' : 'none';
+    $('scheduleCustomizationCard').style.display = isManager() || showReports ? '' : 'none';
     $('manageDailyTasksSettingsBtn').style.display =
         isManager() && isFeatureEnabled('daily_server_sections') ? 'inline-flex' : 'none';
     renderScheduleRoleLabels();
@@ -3770,13 +3954,12 @@ function adjustCalendarFontSizes() {
         const cells = document.querySelectorAll('.cal-day:not(.empty-cell)');
         if (!cells.length) return;
         const r = cells[0].getBoundingClientRect(), base = Math.min(r.width, r.height);
+        const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
         cells.forEach(cell => {
             const n = cell.querySelector('.day-number'), t = cell.querySelector('.event-title');
-            if (n) n.style.fontSize = Math.max(10, Math.round(base * 0.34)) + 'px';
+            if (n) n.style.fontSize = Math.max(rootSize * .8, Math.round(base * 0.39)) + 'px';
             if (t) {
-                let size = Math.max(8, Math.round(base * 0.20));
-                const cap = Math.max(4, Math.floor(r.width / (size * 0.55))) * 2, len = (t.textContent || '').length;
-                if (len > cap) size = Math.max(6, Math.round(size * (cap / len)));
+                const size = Math.max(rootSize * .65, Math.round(base * 0.24));
                 t.style.fontSize = size + 'px'; t.style.lineHeight = '1.05';
             }
         });
@@ -4191,7 +4374,7 @@ function shiftsEqual(a, b) {
 }
 function getEffectiveShifts(emp, dayIdx) {
     const key = weekKey(weekStartDate);
-    if (pendingWeeks.has(key)) {
+    if (canEditSchedule() && pendingWeeks.has(key)) {
         const p = pendingWeeks.get(key);
         if (p.shifts[emp.id]) return p.shifts[emp.id][dayIdx] || [];
     }
@@ -4514,8 +4697,13 @@ function renderSchedule() {
     $('draftBanner').classList.toggle('hidden', !(canEditSchedule() && activeDraft));
     $('draftNoticeText').innerText = activeDraft?.offlineEdited
         ? 'Offline draft restored — review for changes made by others before approving.'
-        : 'Pending changes — approve to publish to everyone.';
+        : activeDraft?.sharedSavedShifts === JSON.stringify(activeDraft?.shifts)
+            ? 'Shared draft saved — employees see only the published schedule.'
+            : 'Unsaved changes on this device — save draft to share with managers.';
     $('approveDraftBtn').disabled = offlineScheduleMode;
+    $('saveSharedDraftBtn').disabled = offlineScheduleMode;
+    $('reloadSharedDraftBtn').style.display = isManagerOrAssistant() ? '' : 'none';
+    $('deleteSharedDraftBtn').style.display = isManagerOrAssistant() && sharedDraftWeeks.get(weekKey(weekStartDate))?.draft ? '' : 'none';
     $('approveDraftBtn').title = offlineScheduleMode ? 'Reconnect to review and publish this draft' : '';
     applyScheduleView();
     updateTodayCard();
@@ -4566,13 +4754,13 @@ function initializeScheduleView() {
     applyScheduleView();
 }
 function updateTodayCard() {
-    if (!currentUser || currentUser.role !== 'employee') {
+    if (!currentUser) {
         $('todayCard').classList.add('hidden');
         $('tomorrowCard').classList.add('hidden');
         return;
     }
     const tomorrow = addDays(today, 1);
-    $('todayCard').classList.remove('hidden');
+    $('todayCard').classList.toggle('hidden', currentUser.role === 'manager' && !todayShift?.length);
     $('todayEmployeeName').innerText = `Hi, ${currentUser.name.split(' ')[0]}!`;
     $('todayDateStr').innerText = today.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     if (todayShift && todayShift.length) {
@@ -4580,9 +4768,9 @@ function updateTodayCard() {
             `<div class="shift-time">${formatTime(s.start)} – ${formatTime(s.end)}</div><div class="shift-position">${esc(s.position)} · ${s.hours} hrs</div>`
         ).join('<hr style="border:none;border-top:1px solid rgba(255,255,255,.25);margin:6px 0;">');
     } else {
-        $('todayShiftInfo').innerHTML = '<div class="no-shift">No shift today</div>';
+        $('todayShiftInfo').innerHTML = `<div class="no-shift">${todayShift ? 'No shift today' : 'Schedule unavailable'}</div>`;
     }
-    $('tomorrowCard').classList.remove('hidden');
+    $('tomorrowCard').classList.toggle('hidden', currentUser.role === 'manager' && !tomorrowShift?.length);
     $('tomorrowEmployeeName').innerText = currentUser.name.split(' ')[0] + "'s next day";
     $('tomorrowDateStr').innerText = tomorrow.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
     if (tomorrowShift && tomorrowShift.length) {
@@ -4590,7 +4778,7 @@ function updateTodayCard() {
             `<div class="shift-time">${formatTime(s.start)} – ${formatTime(s.end)}</div><div class="shift-position">${esc(s.position)} · ${s.hours} hrs</div>`
         ).join('<hr style="border:none;border-top:1px solid rgba(255,255,255,.25);margin:6px 0;">');
     } else {
-        $('tomorrowShiftInfo').innerHTML = '<div class="no-shift">No shift tomorrow</div>';
+        $('tomorrowShiftInfo').innerHTML = `<div class="no-shift">${tomorrowShift ? 'No shift tomorrow' : 'Schedule unavailable'}</div>`;
     }
 }
 function openShiftEditor(empId, dayIdx, shiftIdx, groupKey) {
@@ -5037,22 +5225,26 @@ async function approveAllChanges() {
     if (!isManagerOrAssistant()) return;
     const key = weekKey(weekStartDate); if (!pendingWeeks.has(key)) return;
     const pending = pendingWeeks.get(key);
-    if (pending.offlineEdited) {
-        const refreshed = await loadWeekShifts();
-        if (!refreshed || offlineScheduleMode) {
-            return showToast('Could not refresh the published schedule. Reconnect before publishing this draft.', 'warning');
-        }
-        const externalChanges = countScheduleSnapshotChanges(pending.base, employees);
-        if (externalChanges && !confirm(
-            `The published schedule changed by ${externalChanges} shift(s) while this draft was offline. Publishing will replace those changes too. Continue?`
-        )) return;
+    const refreshed = await loadWeekShifts();
+    if (!refreshed || offlineScheduleMode) {
+        return showToast('Could not refresh the published schedule. Reconnect before publishing this draft.', 'warning');
     }
+    if (weekKey(weekStartDate) !== key || pendingWeeks.get(key) !== pending) {
+        return showToast('The draft or selected week changed. Review it before publishing.', 'warning');
+    }
+    const externalChanges = pending.base ? countScheduleSnapshotChanges(pending.base, employees) : null;
+    if ((externalChanges === null || externalChanges > 0) && !confirm(
+        externalChanges === null
+            ? 'This older draft has no saved baseline. Publishing may replace newer schedule changes. Continue?'
+            : `The published schedule changed by ${externalChanges} shift(s) since this draft was started. Publishing will replace those changes too. Continue?`
+    )) return;
     const shortfalls = isFeatureEnabled('coverage_suggestions') ? findCoverageShortfalls() : [];
+    const expectedDraft = { key, shifts: JSON.stringify(pending.shifts) };
     if (shortfalls.length) {
-        openCoveragePopup(shortfalls, () => { closeCoveragePopup(); doPublishWeek(); });
+        openCoveragePopup(shortfalls, () => { closeCoveragePopup(); doPublishWeek(null, expectedDraft); });
         return;
     }
-    await doPublishWeek();
+    await doPublishWeek(null, expectedDraft);
 }
 
 /* ---------- Build a per-user change summary string for the email body ---------- */
@@ -5086,13 +5278,24 @@ function buildUserScheduleChangeMessage(weekStart, changes) {
     return lines.join('\n');
 }
 
-async function doPublishWeek(confirmedHoursWarning = null) {
+async function doPublishWeek(confirmedHoursWarning = null, expectedDraft = null) {
     if (!isManagerOrAssistant()) return showToast('Only managers can publish schedules', 'denied');
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) return;
     if (!currentUser?.companyId) return showToast('Cannot publish without a company profile', 'denied');
 
     const pending = pendingWeeks.get(key);
+    if (expectedDraft && (expectedDraft.key !== key || expectedDraft.shifts !== JSON.stringify(pending.shifts))) {
+        return showToast('The draft or selected week changed. Review it before publishing.', 'warning');
+    }
+    if (!sharedDraftWeeks.has(key) && !await loadSharedScheduleDraft(new Date(weekStartDate))) return;
+    if (weekKey(weekStartDate) !== key || pendingWeeks.get(key) !== pending ||
+        (expectedDraft && expectedDraft.shifts !== JSON.stringify(pending.shifts))) {
+        renderSchedule();
+        return showToast('The shared draft changed. Review it before publishing.', 'warning');
+    }
+    const publishDate = new Date(weekStartDate);
+    const shared = sharedDraftWeeks.get(key);
     const rows = [];
     employees.forEach(emp => {
         const days = pending.shifts[emp.id] || emp.shifts;
@@ -5122,7 +5325,7 @@ async function doPublishWeek(confirmedHoursWarning = null) {
             .sort((a, b) => a.id.localeCompare(b.id))
     });
     if (hoursWarnings.length && confirmedHoursWarning !== warningSignature) {
-        openWeeklyHoursWarning(hoursWarnings, () => doPublishWeek(warningSignature));
+        openWeeklyHoursWarning(hoursWarnings, () => doPublishWeek(warningSignature, expectedDraft));
         return;
     }
 
@@ -5130,10 +5333,12 @@ async function doPublishWeek(confirmedHoursWarning = null) {
     const publishRows = rows.map(({ user_id, shift_date, start_time, end_time, position, hours }) =>
         ({ user_id, shift_date, start_time, end_time, position, hours })
     );
-    const { data: existingRows, error: publishErr } = await sb.rpc('publish_schedule_week', {
+    const { data: existingRows, error: publishErr } = await sb.rpc('publish_schedule_with_shared_draft', {
         p_company_id: currentUser.companyId,
         p_week_start: weekFrom,
-        p_shifts: publishRows
+        p_shifts: publishRows,
+        p_generation: shared.generation,
+        p_revision: shared.revision
     });
     if (publishErr) return showToast('Could not publish schedule: ' + publishErr.message, 'denied');
 
@@ -5165,7 +5370,7 @@ async function doPublishWeek(confirmedHoursWarning = null) {
 
         const allDates = new Set([...Object.keys(oldDays), ...Object.keys(newDays)]);
         allDates.forEach(dateStr => {
-            const dayIdx = Math.round((parseYmd(dateStr) - weekStartDate) / 864e5);
+            const dayIdx = Math.round((parseYmd(dateStr) - publishDate) / 864e5);
             const dayLabel = (dayIdx >= 0 && dayIdx < 7)
                 ? `${dayLabels[dayIdx]} ${parseYmd(dateStr).getMonth()+1}/${parseYmd(dateStr).getDate()}`
                 : dateStr;
@@ -5214,13 +5419,19 @@ async function doPublishWeek(confirmedHoursWarning = null) {
 
     const changedUserIds = Object.keys(userChangeDetails);
 
-    pendingWeeks.delete(key);
+    const keptLocalChanges = pendingWeeks.get(key) !== pending ||
+        (expectedDraft && JSON.stringify(pending.shifts) !== expectedDraft.shifts);
+    if (!keptLocalChanges) pendingWeeks.delete(key);
+    else if (pendingWeeks.get(key)) delete pendingWeeks.get(key).sharedSavedShifts;
+    sharedDraftWeeks.set(key, { generation: shared.generation + 1, revision: shared.revision + 1, draft: null });
+    persistPendingScheduleDrafts();
     await loadWeekShifts();
+    await loadTodayShift();
     renderSchedule();
 
     if (changedUserIds.length) {
         for (const uid of changedUserIds) {
-            const message = buildUserScheduleChangeMessage(weekStartDate, userChangeDetails[uid]);
+            const message = buildUserScheduleChangeMessage(publishDate, userChangeDetails[uid]);
             await broadcastNotify({
                 email: true,
                 sms: false,
@@ -5236,6 +5447,7 @@ async function doPublishWeek(confirmedHoursWarning = null) {
     } else {
         showToast('Schedule published — no individual shifts changed, so no emails were sent.', 'success');
     }
+    if (keptLocalChanges) showToast('Newer edits remain as an unsaved draft on this device.', 'warning');
 }
 function countPendingWeekChanges(key) {
     const pending = pendingWeeks.get(key);
@@ -5257,7 +5469,7 @@ function countPendingWeekChanges(key) {
         baseline.forEach((day, dayIdx) =>
             (day || []).forEach(shift => collect(original, emp.id, dayIdx, shift))
         );
-        (pending.shifts[emp.id] || []).forEach((day, dayIdx) =>
+        (pending.shifts[emp.id] || emp.shifts || []).forEach((day, dayIdx) =>
             (day || []).forEach(shift => collect(draft, emp.id, dayIdx, shift))
         );
     });
@@ -5310,29 +5522,48 @@ function countScheduleSnapshotChanges(baseline, currentEmployees) {
     });
     return changes;
 }
-function discardAllChanges() {
+async function discardAllChanges() {
     if (!canEditSchedule()) return;
     const key = weekKey(weekStartDate);
     const changeCount = countPendingWeekChanges(key);
     if (changeCount > 5 && !confirm(`Discard ${changeCount} pending schedule changes? This cannot be undone.`)) return;
-    pendingWeeks.delete(key);
+    if (isManagerOrAssistant()) {
+        if (!await loadSharedScheduleDraft(new Date(weekStartDate), true)) return;
+    } else {
+        pendingWeeks.delete(key);
+    }
     renderSchedule();
-    showToast('Pending changes discarded');
+    showToast('Your unsaved changes were discarded');
 }
 async function copyToNextWeek() {
     if (!isManagerOrAssistant()) return showToast('Only managers can copy schedules');
-    const next = addDays(weekStartDate, 7), shifts = {}, base = {};
+    const sourceKey = weekKey(weekStartDate), next = addDays(weekStartDate, 7), shifts = {}, base = {};
     employees.forEach(emp => {
         shifts[emp.id] = [];
-        base[emp.id] = Array.from({ length: 7 }, () => []);
         for (let d = 0; d < 7; d++) shifts[emp.id].push(getEffectiveShifts(emp, d).map(s => ({ ...s })));
     });
+    if (!await loadSharedScheduleDraft(next)) return;
+    if (weekKey(weekStartDate) !== sourceKey) return showToast('The selected week changed. Try copying again.', 'warning');
+    if (pendingWeeks.has(weekKey(next)) &&
+        !confirm('The next week already has a draft. Replace your local copy with this schedule? The shared draft will not change until you save it.')) return;
     weekStartDate = next;
-    await loadWeekShifts();
+    if (!await loadWeekShifts()) {
+        weekStartDate = addDays(next, -7);
+        await loadWeekShifts();
+        renderSchedule();
+        return showToast('Could not load next week. The schedule was not copied.', 'denied');
+    }
+    employees.forEach(emp => { base[emp.id] = structuredClone(emp.shifts); });
     pendingWeeks.set(weekKey(next), { shifts, base });
+    persistPendingScheduleDrafts();
     renderSchedule(); showToast('Schedule copied to next week as pending. Approve to publish.');
 }
-async function goWeek(n) { weekStartDate = addDays(weekStartDate, n); await loadWeekShifts(); renderSchedule(); }
+async function goWeek(n) {
+    weekStartDate = addDays(weekStartDate, n);
+    await loadWeekShifts();
+    if (isManagerOrAssistant()) await loadSharedScheduleDraft(new Date(weekStartDate));
+    renderSchedule();
+}
 
 /* ---------------- TIME OFF ---------------- */
 function openTimeoffPopup() {
@@ -5586,6 +5817,7 @@ function renderEmployeeRolesPanel() {
             <div class="role-actions">
                    <button class="role-notes-btn" data-notes-user="${emp.id}"><i class="fas fa-sticky-note"></i> Notes</button>
     <div class="role-actions-right">
+                ${isManager() ? `<button class="role-change-btn" data-edit-info="${emp.id}"><i class="fas fa-user-edit"></i> Edit info</button>` : ''}
                 <button class="role-delete-btn" data-delete-user="${emp.id}"><i class="fas fa-user-slash"></i> Delete</button>
                 <button class="role-change-btn" data-change-role="${emp.id}"><i class="fas fa-user-tag"></i> Change role</button>
                 <button class="role-status-btn" data-change-status="${emp.id}"><i class="fas fa-user-clock"></i> Change status</button>
@@ -5631,12 +5863,56 @@ function renderEmployeeRolesPanel() {
     el.querySelectorAll('[data-change-role]').forEach(btn => {
         btn.addEventListener('click', () => openChangeRolePopup(btn.dataset.changeRole));
     });
+    el.querySelectorAll('[data-edit-info]').forEach(btn => {
+        btn.addEventListener('click', () => openEmployeeInfoPopup(btn.dataset.editInfo));
+    });
     el.querySelectorAll('[data-change-status]').forEach(btn => {
         btn.addEventListener('click', () => openChangeStatusPopup(btn.dataset.changeStatus));
     });
         el.querySelectorAll('[data-notes-user]').forEach(btn => {
         btn.addEventListener('click', () => openEmployeeNotesPopup(btn.dataset.notesUser));
     });
+}
+let editingEmployeeInfoId = null;
+function openEmployeeInfoPopup(empId) {
+    if (!isManager()) return showToast('Only managers can edit employee information', 'denied');
+    const emp = employees.find(e => e.id === empId);
+    if (!emp) return;
+    editingEmployeeInfoId = empId;
+    $('employeeInfoName').value = emp.name || '';
+    $('employeeInfoEmail').value = emp.email || '';
+    $('employeeInfoPhone').value = emp.phone || '';
+    $('popupOverlay').classList.add('active');
+    $('editEmployeeInfoPopup').classList.add('active');
+}
+function closeEmployeeInfoPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('editEmployeeInfoPopup').classList.remove('active');
+    editingEmployeeInfoId = null;
+}
+async function saveEmployeeInfo() {
+    if (!isManager() || !editingEmployeeInfoId) return;
+    const emp = employees.find(e => e.id === editingEmployeeInfoId);
+    if (!emp) return showToast('Employee not found', 'denied');
+    const name = $('employeeInfoName').value.trim();
+    const email = $('employeeInfoEmail').value.trim().toLowerCase();
+    const phone = $('employeeInfoPhone').value.trim();
+    if (!name || !$('employeeInfoEmail').checkValidity() || !email) {
+        return showToast('Enter a name and a valid email address', 'denied');
+    }
+    if (email !== (emp.email || '').toLowerCase() &&
+        !confirm(`Change the sign-in email for ${emp.name} to ${email}?`)) return;
+    const button = $('saveEmployeeInfoBtn');
+    button.disabled = true;
+    const result = await api({ action: 'update_employee_contact', userId: emp.id, name, email, phone });
+    button.disabled = false;
+    if (!result?.ok) return;
+    Object.assign(emp, { name, email, phone });
+    if (currentUser.id === emp.id) Object.assign(currentUser, { name, email, phone });
+    if (editingEmployeeInfoId === emp.id) closeEmployeeInfoPopup();
+    renderEmployeeRolesPanel();
+    renderSchedule();
+    showToast(result.emailChanged ? 'Information saved. The new email is required for sign-in.' : 'Employee information saved', 'success');
 }
 /* ---------------- CHANGE ROLE ---------------- */
 let pendingChangeRoleEmpId = null;
@@ -6136,6 +6412,197 @@ async function rotateCalendarFeedLink() {
     await requestCalendarFeedLink('rotate');
 }
 
+/* ---------------- SHIFT SWAPS ---------------- */
+let shiftSwaps = [];
+let swapShiftCache = [];
+let swapHoursInfo = {};
+const swapStatusLabels = {
+    pending_peer: 'Waiting for coworker', pending_manager: 'Waiting for manager',
+    approved: 'Approved', declined: 'Declined', denied: 'Denied', cancelled: 'Cancelled'
+};
+function swapName(id) { return employees.find(e => e.id === id)?.name || 'Someone'; }
+function swapShiftLabel(date, start, end) {
+    return `${formatDateShort(parseYmd(date))} · ${formatTime(start)}–${formatTime(end)}`;
+}
+async function loadShiftSwaps() {
+    if (!isFeatureEnabled('shift_swaps') || !currentUser?.companyId) { shiftSwaps = []; return; }
+    const since = new Date(); since.setDate(since.getDate() - 14);
+    const { data, error } = await sb.from('shift_swap_requests').select('*')
+        .eq('company_id', currentUser.companyId)
+        .gte('created_at', since.toISOString())
+        .order('created_at', { ascending: false });
+    if (error) { console.warn('loadShiftSwaps failed', error); shiftSwaps = []; return; }
+    shiftSwaps = data || [];
+    await loadSwapHours();
+}
+function renderShiftSwaps() {
+    const panel = $('shiftSwapsPanel');
+    if (!panel) return;
+    const enabled = isFeatureEnabled('shift_swaps') && !!currentUser;
+    panel.classList.toggle('hidden', !enabled);
+    if (!enabled) return;
+    const mgr = isManagerOrAssistant();
+    const open = s => s.status === 'pending_peer' || s.status === 'pending_manager';
+    const rank = s => (s.status === 'pending_manager' && mgr) ? 0
+        : (s.status === 'pending_peer' && s.target_id === currentUser.id) ? 1 : open(s) ? 2 : 3;
+    const mine = shiftSwaps
+        .filter(s => mgr || s.requester_id === currentUser.id || s.target_id === currentUser.id)
+        .sort((a, b) => rank(a) - rank(b));
+    $('shiftSwapCount').innerText = `${mine.filter(open).length} open`;
+    if (!mine.length) { $('shiftSwapList').innerHTML = '<div class="empty-state">No swap requests.</div>'; return; }
+    $('shiftSwapList').innerHTML = mine.map(s => {
+        const theirs = s.target_shift_id
+            ? swapShiftLabel(s.target_shift_date, s.target_start_time, s.target_end_time)
+            : 'Cover only (no shift in return)';
+        let actions = '';
+        if (s.status === 'pending_peer' && s.target_id === currentUser.id) {
+            actions += `<button class="approve-btn" data-swap="${esc(s.id)}" data-act="accept"><i class="fas fa-check"></i> Accept</button>
+                        <button class="deny-btn" data-swap="${esc(s.id)}" data-act="decline">Decline</button>`;
+        }
+        if (s.status === 'pending_manager' && mgr) {
+            actions += `<button class="approve-btn" data-swap="${esc(s.id)}" data-act="approve"><i class="fas fa-check"></i> Approve</button>
+                        <button class="deny-btn" data-swap="${esc(s.id)}" data-act="deny">Deny</button>`;
+        }
+        if (open(s) && s.requester_id === currentUser.id) {
+            actions += `<button class="deny-btn" data-swap="${esc(s.id)}" data-act="cancel">Cancel</button>`;
+        }
+        return `<div class="request-item">
+            <div class="request-info">
+                <span class="request-name">${esc(swapName(s.requester_id))} ↔ ${esc(swapName(s.target_id))}</span>
+                <span class="request-detail">${esc(swapName(s.requester_id))}: ${esc(swapShiftLabel(s.requester_shift_date, s.requester_start_time, s.requester_end_time))}</span>
+                <span class="request-detail">${esc(swapName(s.target_id))}: ${esc(theirs)}</span>
+                ${s.note ? `<span class="request-date">“${esc(s.note)}”</span>` : ''}
+                ${s.status === 'pending_manager' && swapHoursInfo[s.id] ? `<span class="request-detail"><strong>Weekly hours if approved:</strong></span>${swapHoursInfo[s.id]}` : ''}
+                <span class="request-date">${esc(swapStatusLabels[s.status] || s.status)}</span>
+            </div>
+            <div class="request-actions">${actions}</div>
+        </div>`;
+    }).join('');
+}
+function swapWeekStart(dateStr) { return ymd(mondayOf(parseYmd(dateStr))); }
+async function loadSwapHours() {
+    swapHoursInfo = {};
+    if (!isManagerOrAssistant()) return;
+    const pending = shiftSwaps.filter(s => s.status === 'pending_manager');
+    if (!pending.length) return;
+    const dates = pending.flatMap(s => [s.requester_shift_date, s.target_shift_date]).filter(Boolean).map(swapWeekStart).sort();
+    const { data, error } = await sb.from('shifts')
+        .select('user_id,shift_date,start_time,end_time')
+        .eq('company_id', currentUser.companyId)
+        .gte('shift_date', dates[0])
+        .lte('shift_date', ymd(addDays(parseYmd(dates[dates.length - 1]), 6)));
+    if (error) { console.warn('loadSwapHours failed', error); return; }
+    const weekHours = (uid, week) => (data || [])
+        .filter(r => r.user_id === uid && swapWeekStart(r.shift_date) === week)
+        .reduce((sum, r) => sum + calcHours(r.start_time, r.end_time).hours, 0);
+    pending.forEach(s => {
+        const moves = [{ to: s.target_id, from: s.requester_id, date: s.requester_shift_date, h: calcHours(s.requester_start_time, s.requester_end_time).hours }];
+        if (s.target_shift_id) moves.push({ to: s.requester_id, from: s.target_id, date: s.target_shift_date, h: calcHours(s.target_start_time, s.target_end_time).hours });
+        const weeks = [...new Set(moves.map(m => swapWeekStart(m.date)))];
+        const lines = [];
+        weeks.forEach(week => {
+            [s.requester_id, s.target_id].forEach(uid => {
+                const before = weekHours(uid, week);
+                const delta = moves.filter(m => swapWeekStart(m.date) === week)
+                    .reduce((sum, m) => sum + (m.to === uid ? m.h : 0) - (m.from === uid ? m.h : 0), 0);
+                const after = Math.round((before + delta) * 10) / 10;
+                const emp = employees.find(e => e.id === uid);
+                const over = after > getWeeklyHoursLimit(emp);
+                lines.push(`<span class="request-detail" style="${over ? 'color:#a1411c;font-weight:600;' : ''}">${esc(swapName(uid))}: ${Math.round(before * 10) / 10}h → ${after}h${weeks.length > 1 ? ' (week of ' + esc(formatDateShort(parseYmd(week))) + ')' : ''}${over ? ' — over limit' : ''}</span>`);
+            });
+        });
+        swapHoursInfo[s.id] = lines.join('');
+    });
+}
+function notifySwap(swapId, event) {
+    api({ action: 'shift_swap_notify', swapId, event }).catch(e => console.warn('swap notify failed', e));
+}
+async function runSwapAction(id, act) {
+    if (act === 'approve' || act === 'deny') {
+        const { error } = await sb.rpc('decide_shift_swap', { p_id: id, p_approve: act === 'approve' });
+        if (error) return showToast(error.message, 'denied');
+        showToast(act === 'approve' ? 'Swap approved — schedule updated' : 'Swap denied', act === 'approve' ? '' : 'denied');
+        notifySwap(id, 'decided');
+        await loadWeekShifts(); renderSchedule(); updateTodayCard();
+    } else if (act === 'accept' || act === 'decline') {
+        const { error } = await sb.rpc('respond_shift_swap', { p_id: id, p_accept: act === 'accept' });
+        if (error) return showToast(error.message, 'denied');
+        showToast(act === 'accept' ? 'Accepted — waiting for manager approval' : 'Swap declined');
+        notifySwap(id, act === 'accept' ? 'accepted' : 'declined');
+    } else if (act === 'cancel') {
+        const { error } = await sb.rpc('cancel_shift_swap', { p_id: id });
+        if (error) return showToast(error.message, 'denied');
+        showToast('Swap cancelled');
+        notifySwap(id, 'cancelled');
+    }
+    await loadShiftSwaps();
+    renderShiftSwaps();
+}
+async function openSwapPopup() {
+    if (!isFeatureEnabled('shift_swaps')) return;
+    const { data, error } = await sb.from('shifts')
+        .select('id,user_id,shift_date,start_time,end_time,position')
+        .eq('company_id', currentUser.companyId)
+        .gte('shift_date', ymd(new Date()))
+        .lte('shift_date', ymd(addDays(new Date(), 60)))
+        .order('shift_date').order('start_time');
+    if (error) return showToast(error.message, 'denied');
+    swapShiftCache = data || [];
+    const busy = new Set(shiftSwaps.filter(s => s.status === 'pending_peer' || s.status === 'pending_manager')
+        .flatMap(s => [s.requester_shift_id, s.target_shift_id]).filter(Boolean));
+    const mineShifts = swapShiftCache.filter(s => s.user_id === currentUser.id && !busy.has(String(s.id)));
+    if (!mineShifts.length) return showToast('You have no upcoming shifts available to swap', 'warning');
+    $('swapMyShift').innerHTML = mineShifts.map(s =>
+        `<option value="${esc(String(s.id))}">${esc(swapShiftLabel(s.shift_date, s.start_time, s.end_time))}${s.position ? ' · ' + esc(s.position) : ''}</option>`).join('');
+    const people = employees.filter(e => e.id !== currentUser.id && e.active !== false);
+    $('swapCoworker').innerHTML = people.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join('');
+    $('swapNote').value = '';
+    updateSwapTheirShifts();
+    $('popupOverlay').classList.add('active');
+    $('swapPopup').classList.add('active');
+}
+function updateSwapTheirShifts() {
+    const uid = $('swapCoworker').value;
+    const busy = new Set(shiftSwaps.filter(s => s.status === 'pending_peer' || s.status === 'pending_manager')
+        .flatMap(s => [s.requester_shift_id, s.target_shift_id]).filter(Boolean));
+    const theirs = swapShiftCache.filter(s => s.user_id === uid && !busy.has(String(s.id)));
+    $('swapTheirShift').innerHTML = '<option value="">None — just cover my shift</option>' + theirs.map(s =>
+        `<option value="${esc(String(s.id))}">${esc(swapShiftLabel(s.shift_date, s.start_time, s.end_time))}${s.position ? ' · ' + esc(s.position) : ''}</option>`).join('');
+}
+function closeSwapPopup() {
+    $('popupOverlay').classList.remove('active');
+    $('swapPopup').classList.remove('active');
+}
+async function sendSwapRequest() {
+    const target = $('swapCoworker').value;
+    if (!target) return showToast('Pick a coworker', 'warning');
+    const btn = $('sendSwapBtn'); btn.disabled = true;
+    try {
+        const { data, error } = await sb.rpc('create_shift_swap', {
+            p_my_shift_id: $('swapMyShift').value,
+            p_target_user: target,
+            p_target_shift_id: $('swapTheirShift').value || null,
+            p_note: $('swapNote').value.trim() || null
+        });
+        if (error) return showToast(error.message, 'denied');
+        closeSwapPopup();
+        showToast('Swap request sent');
+        notifySwap(data, 'requested');
+        await loadShiftSwaps();
+        renderShiftSwaps();
+    } finally { btn.disabled = false; }
+}
+$('requestSwapBtn').addEventListener('click', openSwapPopup);
+$('cancelSwapBtn').addEventListener('click', closeSwapPopup);
+$('sendSwapBtn').addEventListener('click', sendSwapRequest);
+$('swapCoworker').addEventListener('change', updateSwapTheirShifts);
+$('shiftSwapList').addEventListener('click', e => {
+    const b = e.target.closest('button[data-swap]');
+    if (!b) return;
+    b.disabled = true;
+    runSwapAction(b.dataset.swap, b.dataset.act).finally(() => { b.disabled = false; });
+});
+
 /* ---------------- INIT ---------------- */
 async function initApp() {
     clearOfflineScheduleMode();
@@ -6144,12 +6611,13 @@ async function initApp() {
     const employeesLoaded = await loadEmployees();
     if (!employeesLoaded || offlineScheduleMode) return;
     await Promise.all([
-        loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(),
+        loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(), loadShiftSwaps(),
         loadTimeoffNoticeSettings(),
         isManagerOrAssistant() && isFeatureEnabled('weekly_reports') ? loadWeeklyReportSettings() : Promise.resolve(),
-        currentUser.role === 'employee' ? loadTodayShift() : Promise.resolve()
+        loadTodayShift()
     ]);
     if (offlineScheduleMode) return;
+    if (isManagerOrAssistant()) await loadSharedScheduleDraft(new Date(weekStartDate));
     await loadMyUnavailability();
     await loadAllUnavailability();
     if (offlineScheduleMode) return;
@@ -6209,6 +6677,8 @@ $('cancelLunchSettingsBtn').addEventListener('click', closeLunchSettings);
 $('saveLunchSettingsBtn').addEventListener('click', saveLunchSettings);
 $('cancelChangeRoleBtn').addEventListener('click', closeChangeRolePopup);
 $('confirmChangeRoleBtn').addEventListener('click', confirmChangeRole);
+$('cancelEmployeeInfoBtn').addEventListener('click', closeEmployeeInfoPopup);
+$('saveEmployeeInfoBtn').addEventListener('click', saveEmployeeInfo);
 $('viewDeletedUsersBtn').addEventListener('click', openDeletedUsersPopup);
 $('cancelDeleteUserBtn').addEventListener('click', closeDeleteUserPopup);
 $('confirmDeleteUserBtn').addEventListener('click', confirmDeleteUser);
@@ -6219,6 +6689,8 @@ $('cancelBroadcastBtn').addEventListener('click', closeBroadcastPopup);
 $('sendBroadcastBtn').addEventListener('click', sendBroadcast);
 $('notifSettingsBtn').addEventListener('click', openNotifSettings);
 $('manageAnnouncementsBtn').addEventListener('click', openAnnouncementsPopup);
+$('weeklyReportSettingsBtn').addEventListener('click', openWeeklyReportSettings);
+$('closeWeeklyReportSettingsBtn').addEventListener('click', closeWeeklyReportSettings);
 $('saveWeeklyReportSettingsBtn').addEventListener('click', saveWeeklyReportSettings);
 $('saveCompanyBrandingBtn').addEventListener('click', saveCompanyBranding);
 $('manageSubscriptionBtn').addEventListener('click', openSubscriptionCheckout);
@@ -6276,6 +6748,9 @@ $('nextWeekBtn').addEventListener('click', () => goWeek(7));
 $('copyNextWeekBtn').addEventListener('click', copyToNextWeek);
 $('approveDraftBtn').addEventListener('click', approveAllChanges);
 $('discardDraftBtn').addEventListener('click', discardAllChanges);
+$('saveSharedDraftBtn').addEventListener('click', saveSharedScheduleDraft);
+$('reloadSharedDraftBtn').addEventListener('click', reloadSharedDraft);
+$('deleteSharedDraftBtn').addEventListener('click', deleteSharedDraft);
 $('requestTimeOffBtn').addEventListener('click', openTimeoffPopup);
 $('timeoffStartInput').addEventListener('change', checkTimeoffWarning);
 $('cancelTimeoffBtn').addEventListener('click', closeTimeoffPopup);
@@ -6323,11 +6798,13 @@ $('popupOverlay').addEventListener('click', () => {
     closeDeletedUsersPopup();
     closeCoveragePopup();
     closeStaffingSettings();
+    closeWeeklyReportSettings();
     closeLunchSettings();
     closeChangeRolePopup();
+    closeEmployeeInfoPopup();
+    closeSwapPopup();
     closeChangeStatusPopup();
 
-    closeUnavailabilityPopup();
     closeTimeoffDotPopup();
     closeDenyTimeoffPopup();
     closeEmployeeNotesPopup();
