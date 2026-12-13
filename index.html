@@ -1699,16 +1699,18 @@ td.shift-cell.to-pending { background:#fff7cf; }
 <div class="staffing-settings-popup" id="timeoffNoticeSettingsPopup">
     <h3><i class="fas fa-calendar-minus"></i> Time-off request notice</h3>
     <p style="font-size:.8rem;color:#5b746a;margin-bottom:14px;">
-        Requests made with less notice than this setting are automatically denied. Set to 0 to allow requests at any time without a warning or automatic denial; requests still go to the manager for review.
+        Requests made with less notice than this setting are automatically denied. Set to 0 to disable the minimum-notice rule. The monthly deadline below is separate.
     </p>
     <label>Minimum notice (calendar days)</label>
     <input type="number" id="minNoticeDaysInput" min="0" step="1" value="14">
+    <label>Minimum notice applies to</label>
+    <div id="minNoticeGroups"></div>
     <h4>Monthly time-off deadline</h4>
     <p style="font-size:.8rem;color:#5b746a;margin:8px 0;">Requests for the following month close at midnight at the end of this day. Closed months stay closed. The minimum notice rule above still applies.</p>
     <label>Deadline day of each month (1–28)</label>
     <input type="number" id="monthlyDeadlineDay" min="1" max="28" step="1" value="15">
-    <label>Applies to</label>
-    <select id="monthlyDeadlineGroup"></select>
+    <label>Monthly deadline and reminder apply to</label>
+    <div id="monthlyDeadlineGroups"></div>
     <label><input type="checkbox" id="monthlyDeadlineEnabled" style="width:auto;"> Block requests after the deadline</label>
     <label><input type="checkbox" id="monthlyReminderEnabled" style="width:auto;"> Send reminder at 9:00 AM on the deadline day</label>
     <p style="font-size:.8rem;color:#5b746a;">Reminders use employees' notification preferences. Times use the company time zone.</p>
@@ -5083,31 +5085,32 @@ $('addAnotherShiftBtn').addEventListener('click', () => {
 /* ---------------- STAFFING + LUNCH SETTINGS ---------------- */
 let staffingMinimums = { foh: 7, boh: 2 };
 let lunchSettings = { enabled: true, minutesBefore: 10 };
-let timeoffNoticeSettings = { minNoticeDays: 14, monthlyDeadlineEnabled: false, monthlyReminderEnabled: false, monthlyDeadlineDay: 15, monthlyGroup: 'all' };
+let timeoffNoticeSettings = { minNoticeDays: 14, minNoticeGroups: null, monthlyDeadlineEnabled: false, monthlyReminderEnabled: false, monthlyDeadlineDay: 15, monthlyGroups: null };
 let timeoffNoticeSettingsLoaded = false;
 let coveragePublishCallback = null;
 async function loadTimeoffNoticeSettings() {
-    timeoffNoticeSettings = { minNoticeDays: 14, monthlyDeadlineEnabled: false, monthlyReminderEnabled: false, monthlyDeadlineDay: 15, monthlyGroup: 'all' };
+    timeoffNoticeSettings = { minNoticeDays: 14, minNoticeGroups: null, monthlyDeadlineEnabled: false, monthlyReminderEnabled: false, monthlyDeadlineDay: 15, monthlyGroups: null };
     timeoffNoticeSettingsLoaded = false;
     if (!currentUser?.companyId) return;
     const { data, error } = await sb
         .from('timeoff_settings')
-        .select('min_notice_days, monthly_deadline_enabled, monthly_reminder_enabled, monthly_deadline_day, monthly_group')
+        .select('min_notice_days, min_notice_groups, monthly_deadline_enabled, monthly_reminder_enabled, monthly_deadline_day, monthly_groups')
         .eq('company_id', currentUser.companyId)
         .maybeSingle();
     if (error) {
         console.error('Could not load time-off notice settings:', error);
-        showToast('Could not load time-off notice settings. Using the 14-day default.', 'warning');
+        showToast('Could not load time-off settings. Reload before submitting requests.', 'warning');
         return;
     }
     if (Number.isInteger(data?.min_notice_days) && data.min_notice_days >= 0) {
         timeoffNoticeSettings.minNoticeDays = data.min_notice_days;
     }
     if (data) {
+        timeoffNoticeSettings.minNoticeGroups = data.min_notice_groups;
         timeoffNoticeSettings.monthlyDeadlineEnabled = data.monthly_deadline_enabled;
         timeoffNoticeSettings.monthlyReminderEnabled = data.monthly_reminder_enabled;
         timeoffNoticeSettings.monthlyDeadlineDay = data.monthly_deadline_day;
-        timeoffNoticeSettings.monthlyGroup = data.monthly_group;
+        timeoffNoticeSettings.monthlyGroups = data.monthly_groups;
     }
     timeoffNoticeSettingsLoaded = true;
 }
@@ -5334,17 +5337,33 @@ function openStaffingSettings() {
     $('popupOverlay').classList.add('active');
     $('staffingSettingsPopup').classList.add('active');
 }
+function renderTimeoffGroupChoices(containerId, selected) {
+    const groups = activeScheduleGroups();
+    const inactive = (selected || []).filter(id => !groups.some(group => group.id === id));
+    const choices = [...groups, ...inactive.map(id => ({ id, name: `${id} (inactive)` }))];
+    $(containerId).innerHTML = `<label><input type="checkbox" data-all-groups style="width:auto;" ${selected === null ? 'checked' : ''}> Everyone</label>` +
+        choices.map(group => `<label><input type="checkbox" data-policy-group="${esc(group.id)}" style="width:auto;" ${selected?.includes(group.id) ? 'checked' : ''} ${selected === null ? 'disabled' : ''}> ${esc(group.name)}</label>`).join('');
+}
+function readTimeoffGroupChoices(containerId) {
+    const container = $(containerId);
+    if (container.querySelector('[data-all-groups]').checked) return null;
+    return [...container.querySelectorAll('[data-policy-group]:checked')].map(input => input.dataset.policyGroup);
+}
+function timeoffPolicyApplies(groups, person) {
+    return groups === null || (person?.types || []).some(group => groups.includes(group));
+}
+['minNoticeGroups', 'monthlyDeadlineGroups'].forEach(id => {
+    $(id).addEventListener('change', event => {
+        if (!event.target.matches('[data-all-groups]')) return;
+        $(id).querySelectorAll('[data-policy-group]').forEach(input => { input.disabled = event.target.checked; });
+    });
+});
 function openTimeoffNoticeSettings() {
     if (!isManager()) return showToast('Only managers can change time-off notice settings', 'denied');
     if (!timeoffNoticeSettingsLoaded) return showToast('Could not load time-off settings. Reload before changing them.', 'denied');
     $('minNoticeDaysInput').value = timeoffNoticeSettings.minNoticeDays;
-    const groups = activeScheduleGroups();
-    $('monthlyDeadlineGroup').innerHTML = '<option value="all">Everyone</option>' +
-        groups.map(group => `<option value="${esc(group.id)}">${esc(group.name)}</option>`).join('');
-    if (timeoffNoticeSettings.monthlyGroup !== 'all' && !groups.some(group => group.id === timeoffNoticeSettings.monthlyGroup)) {
-        $('monthlyDeadlineGroup').insertAdjacentHTML('beforeend', `<option value="${esc(timeoffNoticeSettings.monthlyGroup)}">Previously selected group (inactive)</option>`);
-    }
-    $('monthlyDeadlineGroup').value = timeoffNoticeSettings.monthlyGroup;
+    renderTimeoffGroupChoices('minNoticeGroups', timeoffNoticeSettings.minNoticeGroups);
+    renderTimeoffGroupChoices('monthlyDeadlineGroups', timeoffNoticeSettings.monthlyGroups);
     $('monthlyDeadlineDay').value = timeoffNoticeSettings.monthlyDeadlineDay;
     $('monthlyDeadlineEnabled').checked = timeoffNoticeSettings.monthlyDeadlineEnabled;
     $('monthlyReminderEnabled').checked = timeoffNoticeSettings.monthlyReminderEnabled;
@@ -5368,19 +5387,24 @@ async function saveTimeoffNoticeSettings() {
     }
     const monthlyDeadlineEnabled = $('monthlyDeadlineEnabled').checked;
     const monthlyReminderEnabled = $('monthlyReminderEnabled').checked;
-    const monthlyGroup = $('monthlyDeadlineGroup').value;
+    const minNoticeGroups = readTimeoffGroupChoices('minNoticeGroups');
+    const monthlyGroups = readTimeoffGroupChoices('monthlyDeadlineGroups');
+    if (minNoticeGroups?.length === 0 || monthlyGroups?.length === 0) {
+        return showToast('Choose Everyone or at least one group for each rule', 'warning');
+    }
     const { error } = await sb.from('timeoff_settings').upsert({
         company_id: currentUser.companyId,
         min_notice_days: minNoticeDays,
+        min_notice_groups: minNoticeGroups,
         monthly_deadline_day: monthlyDeadlineDay,
         monthly_deadline_enabled: monthlyDeadlineEnabled,
         monthly_reminder_enabled: monthlyReminderEnabled,
-        monthly_group: monthlyGroup,
+        monthly_groups: monthlyGroups,
         updated_by: currentUser.id,
         updated_at: new Date().toISOString()
     }, { onConflict: 'company_id' });
     if (error) return showToast('Could not save time-off notice settings: ' + error.message, 'denied');
-    timeoffNoticeSettings = { minNoticeDays, monthlyDeadlineDay, monthlyDeadlineEnabled, monthlyReminderEnabled, monthlyGroup };
+    timeoffNoticeSettings = { minNoticeDays, minNoticeGroups, monthlyDeadlineDay, monthlyDeadlineEnabled, monthlyReminderEnabled, monthlyGroups };
     closeTimeoffNoticeSettings();
     checkTimeoffWarning();
     renderTimeoffRequestsPanel();
@@ -5800,7 +5824,8 @@ function checkTimeoffWarning() {
     const v = $('timeoffStartInput').value;
     const minNoticeDays = timeoffNoticeSettings.minNoticeDays;
     const daysNotice = v ? Math.round((parseYmd(v) - today) / 864e5) : null;
-    const showWarning = minNoticeDays > 0 && daysNotice !== null && daysNotice < minNoticeDays;
+    const showWarning = timeoffNoticeSettingsLoaded && timeoffPolicyApplies(timeoffNoticeSettings.minNoticeGroups, currentUser) &&
+        minNoticeDays > 0 && daysNotice !== null && daysNotice < minNoticeDays;
     $('timeoffWarning').classList.toggle('hidden', !showWarning);
     if (showWarning) {
         const unit = minNoticeDays === 1 ? 'day' : 'days';
@@ -5812,6 +5837,7 @@ async function submitTimeoff() {
     if (!isFeatureEnabled('time_off_requests')) return showToast('Time-off requests are disabled for this company', 'denied');
     if (timeoffSubmitting) return;
     if (!currentUser) return;
+    if (!timeoffNoticeSettingsLoaded) return showToast('Could not load time-off settings. Reload before submitting.', 'denied');
     const a = $('timeoffStartInput').value, b = $('timeoffEndInput').value;
     if (!a || !b) return showToast('Please select start and end dates');
     if (b < a) return showToast('End date must be after start date');
@@ -5819,23 +5845,6 @@ async function submitTimeoff() {
     const btn = $('submitTimeoffBtn');
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending…'; }
     try {
-        const daysNotice = Math.round((parseYmd(a) - today) / 864e5);
-        const minNoticeDays = timeoffNoticeSettings.minNoticeDays;
-        if (minNoticeDays > 0 && daysNotice < minNoticeDays) {
-            const unit = minNoticeDays === 1 ? 'day' : 'days';
-            const reason = `Requested with less than ${minNoticeDays} ${unit} of notice — auto-denied. You must find your own coverage.`;
-            const { error } = await sb.from('timeoff').insert({
-                user_id: currentUser.id, company_id: currentUser.companyId,
-                start_date: a, end_date: b,
-                reason: $('timeoffReasonInput').value.trim() || null,
-                status: 'denied', denied_reason: reason
-            });
-            if (error) return showToast('Could not save denial: ' + error.message, 'denied');
-            closeTimeoffPopup();
-            showToast(`Denied — less than ${minNoticeDays} ${unit} of notice. You must find your own coverage.`, 'denied');
-            await loadTimeoff(); rebuildTimeoffMaps(); renderCalendar();
-            return;
-        }
         const dup = timeoffRequests.find(r =>
             r.empId === currentUser.id &&
             r.start.getTime() === parseYmd(a).getTime() &&
@@ -5854,6 +5863,11 @@ async function submitTimeoff() {
         }).select().single();
         if (error) return showToast('Could not send request: ' + error.message, 'denied');
         closeTimeoffPopup();
+        if (data.status === 'denied') {
+            showToast(data.denied_reason || 'Time-off request denied', 'denied');
+            await loadTimeoff(); rebuildTimeoffMaps(); renderCalendar();
+            return;
+        }
         showToast(`Time-off request sent (${formatDateShort(parseYmd(a))} – ${formatDateShort(parseYmd(b))})`);
         await loadTimeoff(); rebuildTimeoffMaps(); renderCalendar();
         api({ action: 'timeoff_submitted', id: data.id });
@@ -5890,7 +5904,8 @@ function renderTimeoffRequestsPanel() {
     if (!pending.length) { $('timeoffRequestsList').innerHTML = '<div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div>'; return; }
     $('timeoffRequestsList').innerHTML = [...pending].sort((a, b) => a.start - b.start).map(req => {
         const minNoticeDays = timeoffNoticeSettings.minNoticeDays;
-        const urgent = minNoticeDays > 0 && Math.round((req.start - today) / 864e5) < minNoticeDays;
+        const urgent = timeoffPolicyApplies(timeoffNoticeSettings.minNoticeGroups, employees.find(emp => emp.id === req.empId)) &&
+            minNoticeDays > 0 && Math.round((req.start - today) / 864e5) < minNoticeDays;
         const urgentLabel = minNoticeDays === 1 ? 'Less than 1 day away' : `Less than ${minNoticeDays} days away`;
         return `<div class="request-item"><div class="request-info"><span class="request-name">${esc(req.empName)}</span><span class="request-detail">${formatDateShort(req.start)} – ${formatDateShort(req.end)}</span><span class="request-date">Reason: ${esc(req.reason)}</span>${urgent ? `<span class="urgent-tag">${urgentLabel}</span>` : ''}</div><div class="request-actions"><button class="approve-btn" onclick="decideTimeoff(${req.id},'approved')"><i class="fas fa-check"></i> Approve</button><button class="deny-btn" onclick="decideTimeoff(${req.id},'denied')"><i class="fas fa-times"></i> Deny</button></div></div>`;
     }).join('');
