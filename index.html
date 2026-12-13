@@ -185,6 +185,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .schedule-group { margin-bottom:22px; }
 .schedule-group-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 12px; border-radius:12px 12px 0 0; font-weight:600; font-size:.85rem; letter-spacing:.3px; }
 .section-draft-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:auto; }
+.section-draft-footer { justify-content:flex-end; padding:8px 0 0; font-size:.8rem; color:#1e4a3b; }
 .schedule-group-header.foh { background:#e8f2ec; color:#1e4a3b; border:1px solid #c9dfd4; border-bottom:none; }
 .schedule-group-header.boh { background:#f0ebe4; color:#5a4a2e; border:1px solid #dfd2c0; border-bottom:none; }
 .schedule-group-header i { font-size:.9rem; }
@@ -5044,18 +5045,22 @@ function renderSchedule() {
     $('scheduleFilterNotice').classList.toggle('hidden', groups.length === allGroups.length);
     $('scheduleGroups').innerHTML = groups.map(group => {
         const section = scheduleSectionFor(group.id);
-        const lead = groups.find(item => section.groups.includes(item.id));
+        const linked = section.groups.length > 1;
+        const lastVisible = groups.filter(item => section.groups.includes(item.id)).slice(-1)[0];
         const linkedNames = allGroups.filter(item => section.groups.includes(item.id)).map(item => item.name).join(' + ');
         const hiddenLinked = section.groups.some(id => !groups.some(item => item.id === id));
-        const controls = !isManagerOrAssistant() ? '' : lead.id === group.id
-            ? `<div class="section-draft-actions">
-                ${section.groups.length > 1 ? `<span>Shared: ${esc(linkedNames)}${hiddenLinked ? ' (includes hidden schedules)' : ''}</span>` : ''}
+        const controls = `<div class="section-draft-actions${linked ? ' section-draft-footer' : ''}">
+                ${linked ? `<span>Shared: ${esc(linkedNames)}${hiddenLinked ? ' (includes hidden schedules)' : ''}</span>` : ''}
                 <button type="button" class="btn-small btn-outline" data-section-save="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Save draft</button>
                 <button type="button" class="btn-small btn-approve" data-section-publish="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Publish</button>
-              </div>` : `<div class="section-draft-actions">Saved and published with ${esc(lead.name)} above</div>`;
+              </div>`;
+        const headerControls = !isManagerOrAssistant() ? '' : !linked ? controls
+            : lastVisible.id !== group.id
+                ? `<div class="section-draft-actions">Shared controls below ${esc(lastVisible.name)}</div>` : '';
+        const footerControls = isManagerOrAssistant() && linked && lastVisible.id === group.id ? controls : '';
         return `
         <div class="schedule-group">
-            <div class="schedule-group-header ${group.id === 'boh' ? 'boh' : 'foh'}"><i class="fas fa-calendar-week"></i> ${esc(group.title)}${controls}</div>
+            <div class="schedule-group-header ${group.id === 'boh' ? 'boh' : 'foh'}"><i class="fas fa-calendar-week"></i> ${esc(group.title)}${headerControls}</div>
             <div class="table-scroll-wrap"><table class="shifts-table">
                 <thead><tr><th>Employee</th>${dn.map((day, i) => {
                     const date = getDayDateFromWeek(i);
@@ -5064,6 +5069,7 @@ function renderSchedule() {
                 <tbody data-group-key="${esc(group.id)}"></tbody>
                 <tfoot><tr><td>Total Hours</td>${dn.map(() => '<td>—</td>').join('')}</tr></tfoot>
             </table></div>
+            ${footerControls}
         </div>`;
     }).join('') || '<div class="empty-state">No selected schedules are currently active. Choose schedules to update your view.</div>';
     [...$('scheduleGroups').querySelectorAll('.schedule-group')].forEach((section, index) => {
