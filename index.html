@@ -975,6 +975,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
     .schedule-section .shifts-table * { visibility:visible !important; }
     .schedule-section { position:absolute !important; left:0; top:0; width:100%; margin:0; }
     .schedule-section .daily-totals-row,
+    .schedule-section #scheduleFilterNotice,
     .schedule-section .draft-banner,
     .schedule-section .manager-tools,
     .schedule-section .section-draft-actions { display:none !important; }
@@ -1234,6 +1235,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
                 <option value="week">Week view</option>
                 <option value="day">Day view</option>
             </select>
+            <button class="btn-small btn-outline hidden" id="chooseScheduleGroupsBtn" type="button"><i class="fas fa-filter"></i> Choose schedules</button>
             <button class="btn-small btn-outline" id="printScheduleBtn" type="button"><i class="fas fa-print"></i> Print</button>
         <div class="week-nav">
             <button id="prevWeekBtn"><i class="fas fa-chevron-left"></i></button>
@@ -1243,6 +1245,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
     </div>
 </div>
 
+        <p id="scheduleFilterNotice" class="hidden" style="font-size:.8rem;color:#76551f;margin:8px 0;">Some schedules are hidden. The whole-week Save draft, Publish schedule, Copy and Discard buttons still affect every schedule.</p>
         <div id="scheduleGroups"></div>
         <div class="daily-totals-row" id="dailyTotalsRow"></div>
 
@@ -1361,6 +1364,20 @@ td.shift-cell.to-pending { background:#fff7cf; }
 </div>
 
 <div class="popup-overlay" id="popupOverlay"></div>
+
+<div class="staffing-settings-popup" id="scheduleGroupsPopup" role="dialog" aria-modal="true" aria-labelledby="scheduleGroupsPopupTitle">
+    <h3 id="scheduleGroupsPopupTitle"><i class="fas fa-filter"></i> Choose schedules</h3>
+    <p style="font-size:.8rem;color:#5b746a;margin-bottom:10px;">Choose which schedules to show on your account. Showing all also includes new sections added later.</p>
+    <fieldset style="border:0;padding:0;margin:0 0 12px;">
+        <legend style="font-size:.8rem;color:#4b6b5e;margin-bottom:6px;">Visible schedules</legend>
+        <div id="scheduleGroupChoices" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+    </fieldset>
+    <p style="font-size:.8rem;color:#76551f;margin-bottom:10px;">Section buttons save and publish linked schedules together, even if some are hidden. The whole-week Save draft, Publish schedule, Copy and Discard buttons affect every schedule.</p>
+    <div class="popup-actions">
+        <button class="btn-small btn-outline" id="cancelScheduleGroupsBtn" type="button">Cancel</button>
+        <button class="btn-small" id="saveScheduleGroupsBtn" type="button">Save view</button>
+    </div>
+</div>
 
 <div class="staffing-settings-popup" id="weeklyReportSettingsPopup" role="dialog" aria-modal="true" aria-labelledby="weeklyReportSettingsTitle">
     <h3 id="weeklyReportSettingsTitle"><i class="fas fa-clock"></i> Manager report</h3>
@@ -2182,7 +2199,8 @@ function cacheOfflineUser() {
         role: currentUser.role,
         companyId: currentUser.companyId,
         types: currentUser.types || [],
-        job: currentUser.job || ''
+        job: currentUser.job || '',
+        scheduleViewGroups: currentUser.scheduleViewGroups
     };
     cache.companyId = currentUser.companyId;
     cache.companyTimezone = companyTimezone;
@@ -2500,7 +2518,8 @@ async function handleSignedIn(session) {
         phone: p.phone, notifPrefs: prefs,
         companyId: p.company_id || null,
         types: Array.isArray(p.types) && p.types.length ? p.types : (p.type ? [p.type] : []),
-        job: p.job || ''
+        job: p.job || '',
+        scheduleViewGroups: Array.isArray(p.schedule_view_groups) ? p.schedule_view_groups : null
     };
     todayShift = null;
     tomorrowShift = null;
@@ -3999,6 +4018,7 @@ function applyRoleUI() {
     if (lunchBtn) lunchBtn.style.display = isManager() ? 'inline-flex' : 'none';
     const printBtn = $('printScheduleBtn');
     if (printBtn) printBtn.style.display = scheduleManager ? 'inline-flex' : 'none';
+    $('chooseScheduleGroupsBtn').classList.toggle('hidden', !m);
     renderTimeoffRequestsPanel();
     renderMyTimeoffRequests();
     renderEmployeeRolesPanel();
@@ -4960,20 +4980,76 @@ function scheduleSectionFor(groupId) {
             .map(emp => emp.id).sort()
     };
 }
+function visibleScheduleGroups() {
+    const groups = activeScheduleGroups();
+    const selection = currentUser?.scheduleViewGroups;
+    if (!['manager', 'assistant'].includes(currentUser?.role) || !Array.isArray(selection)) return groups;
+    return groups.filter(group => selection.includes(group.id));
+}
+function openScheduleGroups() {
+    if (!isManagerOrAssistant()) return;
+    const selected = new Set(visibleScheduleGroups().map(group => group.id));
+    $('scheduleGroupChoices').innerHTML = activeScheduleGroups().map(group =>
+        `<label class="invite-role-chk"><input type="checkbox" value="${esc(group.id)}" ${selected.has(group.id) ? 'checked' : ''}> ${esc(group.name)}</label>`
+    ).join('');
+    $('popupOverlay').classList.add('active');
+    $('scheduleGroupsPopup').classList.add('active');
+}
+function closeScheduleGroups() {
+    $('scheduleGroupsPopup').classList.remove('active');
+    $('popupOverlay').classList.remove('active');
+}
+async function saveScheduleGroups() {
+    if (!isManagerOrAssistant()) return showToast('Reconnect as a manager to save your view', 'warning');
+    const groups = activeScheduleGroups();
+    const selected = [...$('scheduleGroupChoices').querySelectorAll('input:checked')].map(input => input.value);
+    if (!selected.length) return showToast('Choose at least one schedule', 'warning');
+    const selection = selected.length === groups.length ? null : selected;
+    const userId = currentUser.id, companyId = currentUser.companyId;
+    const button = $('saveScheduleGroupsBtn');
+    button.disabled = true;
+    try {
+        const { data, error } = await sb.from('profiles').update({ schedule_view_groups: selection })
+            .eq('id', userId).eq('company_id', companyId).select('id').maybeSingle();
+        if (error) return showToast('Could not save your schedule view: ' + error.message, 'denied');
+        if (!data) return showToast('Could not save your schedule view. Check your account permissions.', 'denied');
+        if (currentUser?.id !== userId || currentUser?.companyId !== companyId) return;
+        currentUser.scheduleViewGroups = selection;
+        cacheOfflineUser();
+        closeScheduleGroups();
+        renderSchedule();
+        showToast('Schedule view saved', 'success');
+    } catch (error) {
+        showToast('Could not save your schedule view: ' + error.message, 'denied');
+    } finally {
+        button.disabled = false;
+    }
+}
+function confirmHiddenScheduleAction(action, groupId = null) {
+    const all = activeScheduleGroups(), visible = new Set(visibleScheduleGroups().map(group => group.id));
+    const section = groupId ? scheduleSectionFor(groupId) : null;
+    const hidden = all.filter(group => !visible.has(group.id) && (!section || section.groups.includes(group.id)));
+    if (!hidden.length) return true;
+    const names = hidden.map(group => group.name).join(', ');
+    return confirm(`${action} also affects hidden ${hidden.length === 1 ? 'schedule' : 'schedules'}: ${names}. Continue?`);
+}
 function renderSchedule() {
     const end = addDays(weekStartDate, 6);
     const mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     $('weekLabel').innerText = `${mn[weekStartDate.getMonth()]} ${weekStartDate.getDate()} – ${mn[end.getMonth()]} ${end.getDate()}, ${end.getFullYear()}`;
     const dn = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-    const groups = activeScheduleGroups();
+    const allGroups = activeScheduleGroups();
+    const groups = visibleScheduleGroups();
     const activeDraft = pendingWeeks.get(weekKey(weekStartDate));
+    $('scheduleFilterNotice').classList.toggle('hidden', groups.length === allGroups.length);
     $('scheduleGroups').innerHTML = groups.map(group => {
         const section = scheduleSectionFor(group.id);
         const lead = groups.find(item => section.groups.includes(item.id));
-        const linkedNames = groups.filter(item => section.groups.includes(item.id)).map(item => item.name).join(' + ');
+        const linkedNames = allGroups.filter(item => section.groups.includes(item.id)).map(item => item.name).join(' + ');
+        const hiddenLinked = section.groups.some(id => !groups.some(item => item.id === id));
         const controls = !isManagerOrAssistant() ? '' : lead.id === group.id
             ? `<div class="section-draft-actions">
-                ${section.groups.length > 1 ? `<span>Shared: ${esc(linkedNames)}</span>` : ''}
+                ${section.groups.length > 1 ? `<span>Shared: ${esc(linkedNames)}${hiddenLinked ? ' (includes hidden schedules)' : ''}</span>` : ''}
                 <button type="button" class="btn-small btn-outline" data-section-save="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Save draft</button>
                 <button type="button" class="btn-small btn-approve" data-section-publish="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Publish</button>
               </div>` : `<div class="section-draft-actions">Saved and published with ${esc(lead.name)} above</div>`;
@@ -4989,9 +5065,9 @@ function renderSchedule() {
                 <tfoot><tr><td>Total Hours</td>${dn.map(() => '<td>—</td>').join('')}</tr></tfoot>
             </table></div>
         </div>`;
-    }).join('');
+    }).join('') || '<div class="empty-state">No selected schedules are currently active. Choose schedules to update your view.</div>';
     [...$('scheduleGroups').querySelectorAll('.schedule-group')].forEach((section, index) => {
-        const group = activeScheduleGroups()[index];
+        const group = groups[index];
         const members = sortByEarliestStart(employees.filter(emp => (emp.types || []).includes(group.id)));
         renderGroupTable(section.querySelector('tbody'), members, group.id);
         renderTotalsRow(members, section.querySelector('tfoot tr'), group.id);
@@ -7295,6 +7371,9 @@ async function initApp() {
 /* ---------------- WIRING ---------------- */
 $('scheduleGroups').addEventListener('keydown', handleScheduleGridKeydown);
 $('scheduleViewSelect').addEventListener('change', applyScheduleView);
+$('chooseScheduleGroupsBtn').addEventListener('click', openScheduleGroups);
+$('cancelScheduleGroupsBtn').addEventListener('click', closeScheduleGroups);
+$('saveScheduleGroupsBtn').addEventListener('click', saveScheduleGroups);
 $('scheduleTab').addEventListener('click', () => setManagerTab('schedule'));
 $('managementTab').addEventListener('click', () => setManagerTab('management'));
 $('managerTabs').addEventListener('keydown', event => {
@@ -7415,16 +7494,26 @@ $('nextMonthBtn').addEventListener('click', async () => {
 
 $('prevWeekBtn').addEventListener('click', () => goWeek(-7));
 $('nextWeekBtn').addEventListener('click', () => goWeek(7));
-$('copyNextWeekBtn').addEventListener('click', copyToNextWeek);
-$('approveDraftBtn').addEventListener('click', approveAllChanges);
+$('copyNextWeekBtn').addEventListener('click', () => {
+    if (confirmHiddenScheduleAction('Copying the week')) copyToNextWeek();
+});
+$('approveDraftBtn').addEventListener('click', () => {
+    if (confirmHiddenScheduleAction('Publishing the week')) approveAllChanges();
+});
 $('scheduleGroups').addEventListener('click', event => {
     const save = event.target.closest('[data-section-save]');
-    if (save && !save.disabled) return void saveSectionDraft(save.dataset.sectionSave);
+    if (save && !save.disabled && confirmHiddenScheduleAction('Saving this linked draft', save.dataset.sectionSave))
+        return void saveSectionDraft(save.dataset.sectionSave);
     const publish = event.target.closest('[data-section-publish]');
-    if (publish && !publish.disabled) approveSectionChanges(publish.dataset.sectionPublish);
+    if (publish && !publish.disabled && confirmHiddenScheduleAction('Publishing this linked section', publish.dataset.sectionPublish))
+        approveSectionChanges(publish.dataset.sectionPublish);
 });
-$('discardDraftBtn').addEventListener('click', discardAllChanges);
-$('saveSharedDraftBtn').addEventListener('click', saveSharedScheduleDraft);
+$('discardDraftBtn').addEventListener('click', () => {
+    if (confirmHiddenScheduleAction('Discarding changes')) discardAllChanges();
+});
+$('saveSharedDraftBtn').addEventListener('click', () => {
+    if (confirmHiddenScheduleAction('Saving the whole-week draft')) saveSharedScheduleDraft();
+});
 $('deleteSharedDraftBtn').addEventListener('click', deleteSharedDraft);
 $('requestTimeOffBtn').addEventListener('click', openTimeoffPopup);
 $('timeoffStartInput').addEventListener('change', checkTimeoffWarning);
@@ -7479,6 +7568,7 @@ $('popupOverlay').addEventListener('click', () => {
     closeEmployeeInfoPopup();
     closeSwapPopup();
     closeOpenShiftPopups();
+    closeScheduleGroups();
     closeChangeStatusPopup();
 
     closeTimeoffDotPopup();
