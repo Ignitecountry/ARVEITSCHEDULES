@@ -1705,12 +1705,14 @@ td.shift-cell.to-pending { background:#fff7cf; }
     <input type="number" id="minNoticeDaysInput" min="0" step="1" value="14">
     <label>Minimum notice applies to</label>
     <div id="minNoticeGroups"></div>
+    <p style="font-size:.8rem;color:#5b746a;">Uncheck Everyone and all groups to apply this rule to nobody.</p>
     <h4>Monthly time-off deadline</h4>
     <p style="font-size:.8rem;color:#5b746a;margin:8px 0;">Requests for the following month close at midnight at the end of this day. Closed months stay closed. The minimum notice rule above still applies.</p>
     <label>Deadline day of each month (1–28)</label>
     <input type="number" id="monthlyDeadlineDay" min="1" max="28" step="1" value="15">
     <label>Monthly deadline and reminder apply to</label>
     <div id="monthlyDeadlineGroups"></div>
+    <p style="font-size:.8rem;color:#5b746a;">Uncheck Everyone and all groups to apply this rule and reminder to nobody.</p>
     <label><input type="checkbox" id="monthlyDeadlineEnabled" style="width:auto;"> Block requests after the deadline</label>
     <label><input type="checkbox" id="monthlyReminderEnabled" style="width:auto;"> Send reminder at 9:00 AM on the deadline day</label>
     <p style="font-size:.8rem;color:#5b746a;">Reminders use employees' notification preferences. Times use the company time zone.</p>
@@ -5389,9 +5391,6 @@ async function saveTimeoffNoticeSettings() {
     const monthlyReminderEnabled = $('monthlyReminderEnabled').checked;
     const minNoticeGroups = readTimeoffGroupChoices('minNoticeGroups');
     const monthlyGroups = readTimeoffGroupChoices('monthlyDeadlineGroups');
-    if (minNoticeGroups?.length === 0 || monthlyGroups?.length === 0) {
-        return showToast('Choose Everyone or at least one group for each rule', 'warning');
-    }
     const { error } = await sb.from('timeoff_settings').upsert({
         company_id: currentUser.companyId,
         min_notice_days: minNoticeDays,
