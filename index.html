@@ -2800,6 +2800,8 @@ async function loadEmployees() {
             shifts: Array.from({ length: 7 }, () => [])
         };
     });
+    const ownProfile = employees.find(emp => emp.id === currentUser?.id);
+    if (ownProfile) currentUser.types = [...ownProfile.types];
     return true;
 }
 async function loadWeekShifts() {
@@ -4983,6 +4985,10 @@ function scheduleSectionFor(groupId) {
 }
 function visibleScheduleGroups() {
     const groups = activeScheduleGroups();
+    if (currentUser?.role === 'employee') {
+        const assigned = Array.isArray(currentUser.types) ? currentUser.types : [];
+        return groups.filter(group => assigned.includes(group.id));
+    }
     const selection = currentUser?.scheduleViewGroups;
     if (!['manager', 'assistant'].includes(currentUser?.role) || !Array.isArray(selection)) return groups;
     return groups.filter(group => selection.includes(group.id));
@@ -5042,7 +5048,8 @@ function renderSchedule() {
     const allGroups = activeScheduleGroups();
     const groups = visibleScheduleGroups();
     const activeDraft = pendingWeeks.get(weekKey(weekStartDate));
-    $('scheduleFilterNotice').classList.toggle('hidden', groups.length === allGroups.length);
+    $('scheduleFilterNotice').classList.toggle('hidden',
+        currentUser?.role === 'employee' || groups.length === allGroups.length);
     $('scheduleGroups').innerHTML = groups.map(group => {
         const section = scheduleSectionFor(group.id);
         const linked = section.groups.length > 1;
@@ -5071,7 +5078,9 @@ function renderSchedule() {
             </table></div>
             ${footerControls}
         </div>`;
-    }).join('') || '<div class="empty-state">No selected schedules are currently active. Choose schedules to update your view.</div>';
+    }).join('') || (currentUser?.role === 'employee'
+        ? '<div class="empty-state">No active schedules are assigned to you. Ask a manager to update your schedule groups.</div>'
+        : '<div class="empty-state">No selected schedules are currently active. Choose schedules to update your view.</div>');
     [...$('scheduleGroups').querySelectorAll('.schedule-group')].forEach((section, index) => {
         const group = groups[index];
         const members = sortByEarliestStart(employees.filter(emp => (emp.types || []).includes(group.id)));
