@@ -183,7 +183,8 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .week-nav button:hover { background:#e2ede7; }
 .week-label { font-weight:600; font-size:.8rem; color:#1e3f34; min-width:120px; text-align:center; }
 .schedule-group { margin-bottom:22px; }
-.schedule-group-header { display:flex; align-items:center; gap:8px; padding:8px 12px; border-radius:12px 12px 0 0; font-weight:600; font-size:.85rem; letter-spacing:.3px; }
+.schedule-group-header { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:8px 12px; border-radius:12px 12px 0 0; font-weight:600; font-size:.85rem; letter-spacing:.3px; }
+.section-draft-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-left:auto; }
 .schedule-group-header.foh { background:#e8f2ec; color:#1e4a3b; border:1px solid #c9dfd4; border-bottom:none; }
 .schedule-group-header.boh { background:#f0ebe4; color:#5a4a2e; border:1px solid #dfd2c0; border-bottom:none; }
 .schedule-group-header i { font-size:.9rem; }
@@ -975,7 +976,8 @@ td.shift-cell.to-pending { background:#fff7cf; }
     .schedule-section { position:absolute !important; left:0; top:0; width:100%; margin:0; }
     .schedule-section .daily-totals-row,
     .schedule-section .draft-banner,
-    .schedule-section .manager-tools { display:none !important; }
+    .schedule-section .manager-tools,
+    .schedule-section .section-draft-actions { display:none !important; }
     .schedule-section .schedule-header-bar { display:flex !important; margin-bottom:8px; }
     .schedule-section .schedule-header-bar > button,
     .schedule-section .schedule-header-bar button,
@@ -2875,6 +2877,35 @@ async function loadSharedScheduleDraft(date, replaceLocal = false) {
     }
     return true;
 }
+function draftSavedReference(draft) {
+    try {
+        const reference = draft.sharedSavedShifts ? JSON.parse(draft.sharedSavedShifts) : structuredClone(draft.base);
+        if (!reference || typeof reference !== 'object' || Array.isArray(reference)) throw new Error('Invalid draft reference');
+        return reference;
+    }
+    catch (error) {
+        console.error('Could not read the saved draft reference:', error);
+        showToast('This draft has an invalid saved reference. Reload before saving.', 'denied');
+        return null;
+    }
+}
+function sameDraftDays(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== 7 || b.length !== 7) return false;
+    const signature = shift => JSON.stringify([
+        shift.id == null ? null : String(shift.id),
+        String(shift.start).slice(0, 5), String(shift.end).slice(0, 5),
+        canonicalPosition(shift.position), Number(shift.hours)
+    ]);
+    return a.every((day, i) => Array.isArray(day) && Array.isArray(b[i]) &&
+        JSON.stringify(day.map(signature).sort()) === JSON.stringify(b[i].map(signature).sort()));
+}
+function sharedDraftConflicts(draft, state, people = null) {
+    const reference = draftSavedReference(draft);
+    if (!reference) return true;
+    const remote = state.draft?.shifts || draft.base;
+    const ids = people || [...new Set([...Object.keys(reference), ...Object.keys(remote)])];
+    return ids.some(id => !sameDraftDays(reference[id], remote[id]));
+}
 async function saveSharedScheduleDraft() {
     if (!isManagerOrAssistant()) return showToast('Reconnect as a manager to save a shared draft', 'warning');
     const date = new Date(weekStartDate), key = weekKey(date);
@@ -2886,15 +2917,18 @@ async function saveSharedScheduleDraft() {
         return showToast('The shared draft changed. Review it before saving.', 'warning');
     }
     const state = sharedDraftWeeks.get(key);
+    if (sharedDraftConflicts(draft, state)) {
+        return showToast('The shared draft changed in another session. Reload and review before saving.', 'warning');
+    }
     const payload = structuredClone({ shifts: draft.shifts, base: draft.base });
     if (!validSharedDraft(payload)) {
         return showToast('This draft has an incomplete baseline or invalid shifts. Recreate it before sharing.', 'denied');
     }
     const button = $('saveSharedDraftBtn');
     button.disabled = true;
-    const { data, error } = await sb.rpc('save_shared_schedule_draft', {
+    const { data, error } = await sb.rpc('save_shared_schedule_draft_v2', {
         p_company_id: currentUser.companyId, p_week_start: ymd(date),
-        p_generation: state.generation, p_draft: payload
+        p_generation: state.generation, p_revision: state.revision, p_draft: payload
     });
     button.disabled = false;
     if (error) return showToast('Could not save shared draft: ' + error.message, 'denied');
@@ -2903,6 +2937,59 @@ async function saveSharedScheduleDraft() {
     persistPendingScheduleDrafts();
     if (weekKey(weekStartDate) === key) renderSchedule();
     showToast('Draft saved for managers and assistants', 'success');
+}
+let sectionSaveInFlight = false;
+async function saveSectionSnapshot(section, date, key, draft) {
+    if (sectionSaveInFlight) {
+        showToast('A section draft is already being saved', 'warning');
+        return null;
+    }
+    sectionSaveInFlight = true;
+    try {
+        if (!sharedDraftWeeks.has(key) && !await loadSharedScheduleDraft(date)) return null;
+        if (pendingWeeks.get(key) !== draft || weekKey(weekStartDate) !== key) {
+            showToast('The draft or selected week changed. Review it before saving.', 'warning');
+            return null;
+        }
+        const state = sharedDraftWeeks.get(key);
+        if (sharedDraftConflicts(draft, state, section.people)) {
+            showToast('This section’s shared draft changed in another session. Reload and review before saving.', 'warning');
+            return null;
+        }
+        const payload = structuredClone({ shifts: draft.shifts, base: draft.base });
+        if (!validSharedDraft(payload)) {
+            showToast('This draft has an incomplete baseline or invalid shifts. Recreate it before sharing.', 'denied');
+            return null;
+        }
+        const { data, error } = await sb.rpc('save_schedule_section_draft', {
+            p_company_id: currentUser.companyId, p_week_start: ymd(date),
+            p_group: section.group, p_expected_groups: section.groups, p_expected_people: section.people,
+            p_generation: state.generation, p_revision: state.revision, p_draft: payload
+        });
+        if (error) {
+            showToast('Could not save section draft: ' + error.message, 'denied');
+            return null;
+        }
+        sharedDraftWeeks.set(key, { generation: data.generation, revision: data.revision, draft: data.draft });
+        if (pendingWeeks.get(key) === draft) {
+            const reference = draftSavedReference(draft);
+            if (reference) {
+                section.people.forEach(id => { reference[id] = data.draft.shifts[id]; });
+                draft.sharedSavedShifts = JSON.stringify(reference);
+            }
+        }
+        persistPendingScheduleDrafts();
+        return data;
+    } finally { sectionSaveInFlight = false; }
+}
+async function saveSectionDraft(groupId) {
+    if (!isManagerOrAssistant()) return showToast('Reconnect as a manager to save a section draft', 'warning');
+    const section = scheduleSectionFor(groupId), date = new Date(weekStartDate), key = weekKey(date);
+    const draft = pendingWeeks.get(key);
+    if (!section || !section.people.length || !draft) return;
+    if (!await saveSectionSnapshot(section, date, key, draft)) return;
+    if (weekKey(weekStartDate) === key) renderSchedule();
+    showToast('Section draft saved for managers and assistants', 'success');
 }
 async function reloadSharedDraft() {
     if (!isManagerOrAssistant()) return showToast('Reconnect to load a shared draft', 'warning');
@@ -4850,14 +4937,49 @@ function sortByEarliestStart(members) {
         .sort((a, b) => (a.key === b.key ? 0 : a.key - b.key) || a.emp.name.localeCompare(b.emp.name))
         .map(x => x.emp);
 }
+function scheduleSectionFor(groupId) {
+    const groups = activeScheduleGroups();
+    const valid = new Set(groups.map(group => group.id));
+    if (!valid.has(groupId)) return null;
+    const linked = new Set([groupId]);
+    let changed = true;
+    while (changed) {
+        changed = false;
+        employees.forEach(emp => {
+            const types = (emp.types || []).filter(type => valid.has(type));
+            if (!types.some(type => linked.has(type))) return;
+            types.forEach(type => {
+                if (!linked.has(type)) { linked.add(type); changed = true; }
+            });
+        });
+    }
+    return {
+        group: groupId,
+        groups: [...linked].sort(),
+        people: employees.filter(emp => (emp.types || []).some(type => linked.has(type)))
+            .map(emp => emp.id).sort()
+    };
+}
 function renderSchedule() {
     const end = addDays(weekStartDate, 6);
     const mn = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     $('weekLabel').innerText = `${mn[weekStartDate.getMonth()]} ${weekStartDate.getDate()} – ${mn[end.getMonth()]} ${end.getDate()}, ${end.getFullYear()}`;
     const dn = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-    $('scheduleGroups').innerHTML = activeScheduleGroups().map(group => `
+    const groups = activeScheduleGroups();
+    const activeDraft = pendingWeeks.get(weekKey(weekStartDate));
+    $('scheduleGroups').innerHTML = groups.map(group => {
+        const section = scheduleSectionFor(group.id);
+        const lead = groups.find(item => section.groups.includes(item.id));
+        const linkedNames = groups.filter(item => section.groups.includes(item.id)).map(item => item.name).join(' + ');
+        const controls = !isManagerOrAssistant() ? '' : lead.id === group.id
+            ? `<div class="section-draft-actions">
+                ${section.groups.length > 1 ? `<span>Shared: ${esc(linkedNames)}</span>` : ''}
+                <button type="button" class="btn-small btn-outline" data-section-save="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Save draft</button>
+                <button type="button" class="btn-small btn-approve" data-section-publish="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Publish</button>
+              </div>` : `<div class="section-draft-actions">Saved and published with ${esc(lead.name)} above</div>`;
+        return `
         <div class="schedule-group">
-            <div class="schedule-group-header ${group.id === 'boh' ? 'boh' : 'foh'}"><i class="fas fa-calendar-week"></i> ${esc(group.title)}</div>
+            <div class="schedule-group-header ${group.id === 'boh' ? 'boh' : 'foh'}"><i class="fas fa-calendar-week"></i> ${esc(group.title)}${controls}</div>
             <div class="table-scroll-wrap"><table class="shifts-table">
                 <thead><tr><th>Employee</th>${dn.map((day, i) => {
                     const date = getDayDateFromWeek(i);
@@ -4866,14 +4988,14 @@ function renderSchedule() {
                 <tbody data-group-key="${esc(group.id)}"></tbody>
                 <tfoot><tr><td>Total Hours</td>${dn.map(() => '<td>—</td>').join('')}</tr></tfoot>
             </table></div>
-        </div>`).join('');
+        </div>`;
+    }).join('');
     [...$('scheduleGroups').querySelectorAll('.schedule-group')].forEach((section, index) => {
         const group = activeScheduleGroups()[index];
         const members = sortByEarliestStart(employees.filter(emp => (emp.types || []).includes(group.id)));
         renderGroupTable(section.querySelector('tbody'), members, group.id);
         renderTotalsRow(members, section.querySelector('tfoot tr'), group.id);
     });
-    const activeDraft = pendingWeeks.get(weekKey(weekStartDate));
     $('draftBanner').classList.toggle('hidden', !(canEditSchedule() && activeDraft));
     $('draftNoticeText').innerText = activeDraft?.offlineEdited
         ? 'Offline draft restored — review for changes made by others before approving.'
@@ -5155,7 +5277,7 @@ function countScheduledForDay(groupKey, dayIdx) {
     });
     return seen.size;
 }
-function findCoverageShortfalls() {
+function findCoverageShortfalls(groupIds = null) {
     const shortfalls = [];
     const dn = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
     for (let d = 0; d < 7; d++) {
@@ -5164,6 +5286,7 @@ function findCoverageShortfalls() {
         const issues = [];
         const suggestions = [];
         activeScheduleGroups().forEach(group => {
+            if (groupIds && !groupIds.includes(group.id)) return;
             const minimum = staffingMinimums[group.id] ?? 0;
             const count = countScheduledForDay(group.id, d);
             if (count < minimum) {
@@ -5491,6 +5614,34 @@ async function approveAllChanges() {
     }
     await doPublishWeek(null, expectedDraft);
 }
+async function approveSectionChanges(groupId) {
+    if (!isManagerOrAssistant()) return;
+    const section = scheduleSectionFor(groupId), key = weekKey(weekStartDate);
+    const pending = pendingWeeks.get(key);
+    if (!section || !section.people.length || !pending) return;
+    if (!await loadWeekShifts() || offlineScheduleMode) {
+        return showToast('Could not refresh the published schedule. Reconnect before publishing.', 'warning');
+    }
+    if (weekKey(weekStartDate) !== key || pendingWeeks.get(key) !== pending ||
+        JSON.stringify(scheduleSectionFor(groupId)) !== JSON.stringify(section)) {
+        return showToast('The draft, week, or section changed. Review it before publishing.', 'warning');
+    }
+    if (!pending.base || section.people.some(id => !pending.base[id])) {
+        return showToast('This draft has no complete baseline. Reload and review it before publishing.', 'warning');
+    }
+    const baseline = Object.fromEntries(section.people.map(id => [id, pending.base[id]]));
+    const selectedEmployees = employees.filter(emp => section.people.includes(emp.id));
+    if (countScheduleSnapshotChanges(baseline, selectedEmployees) > 0) {
+        return showToast('Published shifts in this section changed. Reload and review before publishing.', 'warning');
+    }
+    const shortfalls = isFeatureEnabled('coverage_suggestions') ? findCoverageShortfalls(section.groups) : [];
+    const expectedDraft = { key, shifts: JSON.stringify(pending.shifts) };
+    if (shortfalls.length) {
+        openCoveragePopup(shortfalls, () => { closeCoveragePopup(); doPublishWeek(null, expectedDraft, section); });
+        return;
+    }
+    await doPublishWeek(null, expectedDraft, section);
+}
 
 /* ---------- Build a per-user change summary string for the email body ---------- */
 function formatShiftForEmail(s) {
@@ -5523,7 +5674,7 @@ function buildUserScheduleChangeMessage(weekStart, changes) {
     return lines.join('\n');
 }
 
-async function doPublishWeek(confirmedHoursWarning = null, expectedDraft = null) {
+async function doPublishWeek(confirmedHoursWarning = null, expectedDraft = null, section = null) {
     if (!isManagerOrAssistant()) return showToast('Only managers can publish schedules', 'denied');
     const key = weekKey(weekStartDate);
     if (!pendingWeeks.has(key)) return;
@@ -5540,9 +5691,16 @@ async function doPublishWeek(confirmedHoursWarning = null, expectedDraft = null)
         return showToast('The shared draft changed. Review it before publishing.', 'warning');
     }
     const publishDate = new Date(weekStartDate);
-    const shared = sharedDraftWeeks.get(key);
+    let shared = sharedDraftWeeks.get(key);
+    if (!section && sharedDraftConflicts(pending, shared)) {
+        return showToast('The shared draft changed in another session. Reload and review before publishing.', 'warning');
+    }
+    if (section && JSON.stringify(scheduleSectionFor(section.group)) !== JSON.stringify(section)) {
+        return showToast('Section membership changed. Reload and review before publishing.', 'warning');
+    }
     const rows = [];
     employees.forEach(emp => {
+        if (section && !section.people.includes(emp.id)) return;
         const days = pending.shifts[emp.id] || emp.shifts;
         days.forEach((dayArr, i) => {
             (dayArr || []).forEach(s => {
@@ -5570,7 +5728,7 @@ async function doPublishWeek(confirmedHoursWarning = null, expectedDraft = null)
             .sort((a, b) => a.id.localeCompare(b.id))
     });
     if (hoursWarnings.length && confirmedHoursWarning !== warningSignature) {
-        openWeeklyHoursWarning(hoursWarnings, () => doPublishWeek(warningSignature, expectedDraft));
+        openWeeklyHoursWarning(hoursWarnings, () => doPublishWeek(warningSignature, expectedDraft, section));
         return;
     }
 
@@ -5578,14 +5736,39 @@ async function doPublishWeek(confirmedHoursWarning = null, expectedDraft = null)
     const publishRows = rows.map(({ user_id, shift_date, start_time, end_time, position, hours }) =>
         ({ user_id, shift_date, start_time, end_time, position, hours })
     );
-    const { data: existingRows, error: publishErr } = await sb.rpc('publish_schedule_with_shared_draft', {
-        p_company_id: currentUser.companyId,
-        p_week_start: weekFrom,
-        p_shifts: publishRows,
-        p_generation: shared.generation,
-        p_revision: shared.revision
-    });
-    if (publishErr) return showToast('Could not publish schedule: ' + publishErr.message, 'denied');
+    let existingRows, publishErr, sectionResult;
+    let sentSectionShifts = null;
+    if (section) {
+        if (!await saveSectionSnapshot(section, publishDate, key, pending)) return;
+        if (weekKey(weekStartDate) !== key || pendingWeeks.get(key) !== pending ||
+            (expectedDraft && expectedDraft.shifts !== JSON.stringify(pending.shifts))) {
+            return showToast('Section draft was saved, but the schedule changed. Review it before publishing.', 'warning');
+        }
+        shared = sharedDraftWeeks.get(key);
+        sentSectionShifts = Object.fromEntries(section.people.map(id => [id, JSON.stringify(pending.shifts[id])]));
+        const result = await sb.rpc('publish_schedule_section', {
+            p_company_id: currentUser.companyId, p_week_start: weekFrom, p_group: section.group,
+            p_expected_groups: section.groups, p_expected_people: section.people,
+            p_generation: shared.generation, p_revision: shared.revision
+        });
+        sectionResult = result.data;
+        publishErr = result.error;
+        existingRows = sectionResult?.previous;
+    } else {
+        const result = await sb.rpc('publish_schedule_with_shared_draft', {
+            p_company_id: currentUser.companyId,
+            p_week_start: weekFrom,
+            p_shifts: publishRows,
+            p_generation: shared.generation,
+            p_revision: shared.revision
+        });
+        existingRows = result.data;
+        publishErr = result.error;
+    }
+    if (publishErr) {
+        if (section && weekKey(weekStartDate) === key) renderSchedule();
+        return showToast('Could not publish schedule: ' + publishErr.message, 'denied');
+    }
 
     const previousRows = (existingRows || []).map(row => ({
         ...row,
@@ -5666,11 +5849,32 @@ async function doPublishWeek(confirmedHoursWarning = null, expectedDraft = null)
 
     const keptLocalChanges = pendingWeeks.get(key) !== pending ||
         (expectedDraft && JSON.stringify(pending.shifts) !== expectedDraft.shifts);
-    if (!keptLocalChanges) pendingWeeks.delete(key);
-    else if (pendingWeeks.get(key)) delete pendingWeeks.get(key).sharedSavedShifts;
-    sharedDraftWeeks.set(key, { generation: shared.generation + 1, revision: shared.revision + 1, draft: null });
+    if (section) {
+        const local = pendingWeeks.get(key);
+        if (local === pending) {
+            section.people.forEach(id => {
+                local.base[id] = structuredClone(sectionResult.published[id]);
+                if (JSON.stringify(local.shifts[id]) === sentSectionShifts[id]) {
+                    local.shifts[id] = structuredClone(sectionResult.published[id]);
+                }
+            });
+            const reference = draftSavedReference(local);
+            if (reference) {
+                section.people.forEach(id => { reference[id] = sectionResult.published[id]; });
+                local.sharedSavedShifts = JSON.stringify(reference);
+            }
+            if (!sectionResult.draft && JSON.stringify(local.shifts) === JSON.stringify(local.base)) pendingWeeks.delete(key);
+        }
+        sharedDraftWeeks.set(key, {
+            generation: sectionResult.generation, revision: sectionResult.revision, draft: sectionResult.draft
+        });
+    } else {
+        if (!keptLocalChanges) pendingWeeks.delete(key);
+        else if (pendingWeeks.get(key)) delete pendingWeeks.get(key).sharedSavedShifts;
+        sharedDraftWeeks.set(key, { generation: shared.generation + 1, revision: shared.revision + 1, draft: null });
+    }
     persistPendingScheduleDrafts();
-    await loadWeekShifts();
+    if (weekKey(weekStartDate) === key) await loadWeekShifts();
     await loadTodayShift();
     renderSchedule();
 
@@ -7213,6 +7417,12 @@ $('prevWeekBtn').addEventListener('click', () => goWeek(-7));
 $('nextWeekBtn').addEventListener('click', () => goWeek(7));
 $('copyNextWeekBtn').addEventListener('click', copyToNextWeek);
 $('approveDraftBtn').addEventListener('click', approveAllChanges);
+$('scheduleGroups').addEventListener('click', event => {
+    const save = event.target.closest('[data-section-save]');
+    if (save && !save.disabled) return void saveSectionDraft(save.dataset.sectionSave);
+    const publish = event.target.closest('[data-section-publish]');
+    if (publish && !publish.disabled) approveSectionChanges(publish.dataset.sectionPublish);
+});
 $('discardDraftBtn').addEventListener('click', discardAllChanges);
 $('saveSharedDraftBtn').addEventListener('click', saveSharedScheduleDraft);
 $('deleteSharedDraftBtn').addEventListener('click', deleteSharedDraft);
