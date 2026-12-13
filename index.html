@@ -6610,6 +6610,20 @@ async function rotateCalendarFeedLink() {
 /* ---------------- SHIFT SWAPS ---------------- */
 let shiftSwaps = [];
 let swapShiftCache = [];
+let myHasUpcomingShifts = false;
+// Assistants always see swap and call-off requests; managers only when they are on the schedule themselves.
+function seesApprovalQueue() {
+    if (!currentUser) return false;
+    if (currentUser.role === 'assistant') return true;
+    return currentUser.role === 'manager' && myHasUpcomingShifts;
+}
+async function loadMyUpcomingShifts() {
+    if (currentUser?.role !== 'manager' || !currentUser?.companyId) { myHasUpcomingShifts = false; return; }
+    const { count, error } = await sb.from('shifts').select('id', { count: 'exact', head: true })
+        .eq('company_id', currentUser.companyId).eq('user_id', currentUser.id)
+        .gte('shift_date', ymd(new Date()));
+    if (!error) myHasUpcomingShifts = (count || 0) > 0;
+}
 let swapHoursInfo = {};
 const swapStatusLabels = {
     pending_peer: 'Waiting for coworker', pending_manager: 'Waiting for manager',
@@ -6620,6 +6634,7 @@ function swapShiftLabel(date, start, end) {
     return `${formatDateShort(parseYmd(date))} · ${formatTime(start)}–${formatTime(end)}`;
 }
 async function loadShiftSwaps() {
+    await loadMyUpcomingShifts();
     if (!isFeatureEnabled('shift_swaps') || !currentUser?.companyId) { shiftSwaps = []; return; }
     const since = new Date(); since.setDate(since.getDate() - 14);
     const { data, error } = await sb.from('shift_swap_requests').select('*')
@@ -6636,7 +6651,7 @@ function renderShiftSwaps() {
     const enabled = isFeatureEnabled('shift_swaps') && !!currentUser;
     panel.classList.toggle('hidden', !enabled);
     if (!enabled) return;
-    const mgr = isManagerOrAssistant();
+    const mgr = seesApprovalQueue();
     const open = s => s.status === 'pending_peer' || s.status === 'pending_manager';
     const rank = s => (s.status === 'pending_manager' && mgr) ? 0
         : (s.status === 'pending_peer' && s.target_id === currentUser.id) ? 1 : open(s) ? 2 : 3;
@@ -6677,7 +6692,7 @@ function renderShiftSwaps() {
 function swapWeekStart(dateStr) { return ymd(mondayOf(parseYmd(dateStr))); }
 async function loadSwapHours() {
     swapHoursInfo = {};
-    if (!isManagerOrAssistant()) return;
+    if (!seesApprovalQueue()) return;
     const pending = shiftSwaps.filter(s => s.status === 'pending_manager');
     if (!pending.length) return;
     const dates = pending.flatMap(s => [s.requester_shift_date, s.target_shift_date]).filter(Boolean).map(swapWeekStart).sort();
@@ -6814,7 +6829,7 @@ async function loadOpenShifts() {
     openShifts = data || [];
     openWeekShifts = [];
     const callOffs = openShifts.filter(o => o.source === 'calloff');
-    if (isManagerOrAssistant() && callOffs.length) {
+    if (seesApprovalQueue() && callOffs.length) {
         const dates = callOffs.map(o => o.shift_date).sort();
         const { data: rows } = await sb.from('shifts').select('user_id,shift_date,start_time,end_time')
             .eq('company_id', currentUser.companyId)
@@ -6850,8 +6865,8 @@ function renderOpenShifts() {
     const enabled = isFeatureEnabled('open_shifts') && !!currentUser;
     panel.classList.toggle('hidden', !enabled);
     if (!enabled) return;
-    const mgr = isManagerOrAssistant();
-    $('postOpenShiftBtn').classList.toggle('hidden', !mgr);
+    const mgr = seesApprovalQueue();
+    $('postOpenShiftBtn').classList.toggle('hidden', !isManagerOrAssistant());
     const myGroups = employees.find(e => e.id === currentUser.id)?.types || [];
     const list = openShifts.filter(o => mgr || o.source === 'open' || o.original_user_id === currentUser.id)
         .filter(o => mgr || o.original_user_id === currentUser.id || o.claimed_by === currentUser.id
