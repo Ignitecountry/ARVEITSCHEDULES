@@ -4001,11 +4001,12 @@ function renderCalendar() {
 
         const saved = dailyServerCache[dateKey] || {};
         const hasInfo = Object.keys(saved).some(k => saved[k]);
-        const canSee = isManagerOrAssistant();
+        const canSee = !!currentUser;
+        const dailyIcon = isManagerOrAssistant() ? 'fa-plus' : 'fa-eye';
         html += `<div class="cal-day ${evs.length ? 'has-event' : ''} ${isToday ? 'today' : ''}${toClass}" data-date="${year}-${month+1}-${d}">
             ${dotsHtml}
             <span class="day-number">${d}</span>${title}
-            ${canSee ? `<button class="daily-server-square ${hasInfo ? 'filled' : ''}" data-daily-date="${dateKey}" title="Daily assignments"><i class="fas fa-plus"></i></button>` : ''}
+            ${canSee ? `<button class="daily-server-square ${hasInfo ? 'filled' : ''}" data-daily-date="${dateKey}" title="Daily assignments"><i class="fas ${dailyIcon}"></i></button>` : ''}
         </div>`;
     }
     $('calendarGrid').innerHTML = html;
@@ -4376,7 +4377,7 @@ async function saveDailySectionDefinitions() {
     showToast('Daily assignment sections saved', 'success');
 }
 async function preloadDailyServerForMonth(year, month) {
-    if (!isManagerOrAssistant() || !currentUser?.companyId) return;
+    if (!currentUser?.companyId) return;
     const first = `${year}-${String(month+1).padStart(2,'0')}-01`;
     const lastDay = new Date(year, month+1, 0).getDate();
     const last = `${year}-${String(month+1).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
@@ -4388,7 +4389,11 @@ async function preloadDailyServerForMonth(year, month) {
     (data || []).forEach(r => { dailyServerCache[r.info_date] = r.data || {}; });
 }
 function openDailyServerPopup(dateStr) {
-    if (!isManagerOrAssistant()) return;
+    if (!currentUser) return;
+    const readOnly = !isManagerOrAssistant();
+    $('saveDailyServerBtn').style.display = readOnly ? 'none' : '';
+    $('cancelDailyServerBtn').innerText = readOnly ? 'Close' : 'Cancel';
+    if (readOnly) $('manageDailyTasksBtn').style.display = 'none';
     currentDailyDate = dateStr;
     const dateObj = parseYmd(dateStr);
     const dayIdx = Math.round((dateObj - weekStartDate) / 864e5);
@@ -4410,6 +4415,11 @@ function openDailyServerPopup(dateStr) {
                 const slug = fieldSlug(f);
                 const serverKey = `${sec.key}.${slug}.server`;
                 const serverVal = saved[serverKey] || '';
+                if (readOnly) return `
+                <div class="daily-server-field">
+                    <label>${esc(f)}</label>
+                    <div>${serverVal ? esc(serverVal) : '—'}</div>
+                </div>`;
                 return `
                 <div class="daily-server-field">
                     <label>${esc(f)}</label>
