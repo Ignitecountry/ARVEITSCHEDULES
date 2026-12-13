@@ -3870,7 +3870,7 @@ function applyRoleUI() {
     $('managerPanelGrid').classList.toggle('hidden', !m);
     setManagerTab(activeManagerTab);
     $('calendarHintText').innerText = m ? 'Tap any date to add or delete an event' : 'Tap a date with an event to see details';
-    $('managerTimeoffPanel').style.display = m && timeoffEnabled ? '' : 'none';
+    $('managerTimeoffPanel').style.display = m && timeoffEnabled && seesApprovalQueue() ? '' : 'none';
     $('myTimeoffPanel').classList.toggle('hidden', currentUser?.role !== 'employee' || !timeoffEnabled);
     renderShiftSwaps();
     renderOpenShifts();
@@ -6633,6 +6633,10 @@ async function loadMyUpcomingShifts() {
         .eq('company_id', currentUser.companyId).eq('user_id', currentUser.id)
         .gte('shift_date', ymd(new Date()));
     if (!error) myHasUpcomingShifts = (count || 0) > 0;
+    const timeoffPanel = $('managerTimeoffPanel');
+    if (timeoffPanel) timeoffPanel.style.display = isManagerOrAssistant() && isFeatureEnabled('time_off_requests') && seesApprovalQueue() ? '' : 'none';
+    renderShiftSwaps();
+    renderOpenShifts();
 }
 let swapHoursInfo = {};
 const swapStatusLabels = {
@@ -6658,7 +6662,7 @@ async function loadShiftSwaps() {
 function renderShiftSwaps() {
     const panel = $('shiftSwapsPanel');
     if (!panel) return;
-    const enabled = isFeatureEnabled('shift_swaps') && !!currentUser;
+    const enabled = isFeatureEnabled('shift_swaps') && !!currentUser && (!isManagerOrAssistant() || seesApprovalQueue());
     panel.classList.toggle('hidden', !enabled);
     if (!enabled) return;
     const mgr = seesApprovalQueue();
@@ -6872,7 +6876,7 @@ function replacementSuggestions(o) {
 function renderOpenShifts() {
     const panel = $('openShiftsPanel');
     if (!panel) return;
-    const enabled = isFeatureEnabled('open_shifts') && !!currentUser;
+    const enabled = isFeatureEnabled('open_shifts') && !!currentUser && (!isManagerOrAssistant() || seesApprovalQueue());
     panel.classList.toggle('hidden', !enabled);
     if (!enabled) return;
     const mgr = seesApprovalQueue();
