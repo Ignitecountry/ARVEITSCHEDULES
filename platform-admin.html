@@ -16,7 +16,10 @@
         .card { background:white; border:1px solid #d5e4db; border-radius:14px; padding:20px; box-shadow:0 2px 8px #17382d0a; }
         #login { max-width:430px; margin:50px auto; }
         label { display:block; font-weight:600; margin:12px 0 4px; }
-        input { font:inherit; width:100%; padding:9px 10px; border:1px solid #bdcfc5; border-radius:8px; }
+        input, textarea, select { font:inherit; width:100%; padding:9px 10px; border:1px solid #bdcfc5; border-radius:8px; }
+        textarea { min-height:140px; resize:vertical; }
+        .feature { display:flex; align-items:center; gap:8px; font-weight:normal; }
+        .feature input { width:auto; }
         button, .link-button { font:inherit; border:1px solid #28644f; background:#28644f; color:white; padding:8px 13px; border-radius:8px; cursor:pointer; text-decoration:none; }
         button.secondary, .link-button { background:white; color:#28644f; }
         button:disabled { opacity:.5; cursor:not-allowed; }
@@ -55,7 +58,25 @@
         <p id="loginError" class="error" role="alert"></p>
     </section>
     <section id="dashboard" class="hidden">
-        <p class="notice">Read-only dashboard. Company controls and secure suspension are not yet available. Subscription status alone does not confirm payment.</p>
+        <p class="notice">Secure suspension is not yet available. Subscription status alone does not confirm payment.</p>
+        <section class="card">
+            <h2>Email managers</h2>
+            <p class="muted">Send separately to active managers at one company or all companies. Assistant managers are not included.</p>
+            <form id="ownerEmailForm">
+                <label for="emailScope">Recipients</label>
+                <select id="emailScope"><option value="all">Managers at all companies</option><option value="selected">Managers at the selected company</option></select>
+                <label for="emailSubject">Subject</label><input id="emailSubject" maxlength="200" required>
+                <label for="emailMessage">Message</label><textarea id="emailMessage" maxlength="10000" required></textarea>
+                <div class="actions" style="margin-top:12px">
+                    <button id="sendOwnerEmail" type="submit">Review and send</button>
+                    <button id="resumeOwnerEmail" type="button" class="secondary hidden">Check or resume previous email</button>
+                    <button id="retryOwnerEmail" type="button" class="secondary hidden">Retry failed emails</button>
+                    <button id="clearOwnerEmail" type="button" class="secondary hidden">Acknowledge and clear previous email</button>
+                </div>
+                <p id="ownerEmailStatus" role="status" class="muted"></p>
+            </form>
+        </section>
+        <div style="height:16px"></div>
         <div class="layout">
             <div class="card">
                 <h2>Companies</h2>
@@ -96,6 +117,12 @@ function money(amount, currency) {
 let offset = 0, search = '', companies = [], selected = null, hasNext = false;
 let sessionRequest = 0, listRequest = 0, historyRequest = 0;
 const history = { invoices: { items:[], more:false }, charges: { items:[], more:false } };
+const featureLabels = {
+    mobile_day_view:'Mobile day view', weekly_reports:'Weekly reports', team_broadcasts:'Team broadcasts',
+    offline_edits:'Offline edits', time_off_requests:'Time-off requests', daily_server_sections:'Daily assignments',
+    coverage_suggestions:'Coverage suggestions', web_push_notifications:'Web notifications',
+    shift_swaps:'Shift swaps', open_shifts:'Open shifts'
+};
 
 function clearDashboard() {
     listRequest++; historyRequest++;
@@ -125,6 +152,8 @@ async function showSession(session) {
     $('login').classList.add('hidden');
     $('signOut').classList.remove('hidden');
     $('dashboard').classList.remove('hidden');
+    $('resumeOwnerEmail').classList.toggle('hidden', !localStorage.getItem('platformOwnerEmailCampaign'));
+    $('clearOwnerEmail').classList.toggle('hidden', !localStorage.getItem('platformOwnerEmailCampaign'));
     offset = 0;
     await loadCompanies();
 }
@@ -181,10 +210,14 @@ function renderCompany() {
         </div>
         <h3>Manager contacts</h3>
         ${company.managers.length ? company.managers.map(manager => `<p>${esc(manager.name)} · ${esc(manager.role)}<br>${esc(manager.email || 'No email')} · ${esc(manager.phone || 'No phone')}</p>`).join('') : '<p class="muted">No active managers found.</p>'}
+        <h3>Company settings</h3>
+        <button id="editCompany" type="button" class="secondary">Edit settings</button>
+        <div id="companyEdit"></div>
         <h3>Stripe billing history</h3>
         <p class="muted">Invoices and payments come from Stripe. Subscription status above is not proof of payment.</p>
         <div class="actions"><button id="loadBilling" type="button">Load billing history</button>${stripeLink}</div>
         <div id="billingResults"></div>`;
+    $('editCompany').addEventListener('click', () => editCompany(company.id));
     $('loadBilling').addEventListener('click', () => {
         history.invoices = { items:[], more:false };
         history.charges = { items:[], more:false };
@@ -192,6 +225,57 @@ function renderCompany() {
         const request = ++historyRequest;
         loadHistory('invoices', request);
         loadHistory('charges', request);
+    });
+}
+async function editCompany(companyId) {
+    const container = $('companyEdit');
+    container.textContent = 'Loading settings…';
+    const { data, error } = await sb.rpc('platform_owner_company_settings', { p_company_id:companyId });
+    if (selected?.id !== companyId || container !== $('companyEdit')) return;
+    if (error || !data || typeof data.features !== 'object' || !data.features) {
+        container.textContent = `Could not load settings: ${error?.message || 'Invalid response'}`;
+        return;
+    }
+    if (!Number.isInteger(data.employeeLimit) || data.employeeLimit < 1) {
+        container.textContent = 'This company needs a subscription record before its settings can be edited.';
+        return;
+    }
+    container.innerHTML = `<form id="companyEditForm">
+        <label for="editCompanyName">Company name</label><input id="editCompanyName" maxlength="200" value="${esc(data.name)}" required>
+        <label for="editCompanyTimezone">Time zone (for example America/Denver)</label><input id="editCompanyTimezone" value="${esc(data.timezone)}" required>
+        <label for="editCompanyLimit">Employee limit</label><input id="editCompanyLimit" type="number" min="1" step="1" value="${esc(data.employeeLimit)}" required>
+        <p class="muted">Reducing the limit does not remove existing employees; it limits future invitations.</p>
+        <h3>Website features</h3>
+        <p class="muted">Feature settings control website availability; they are not a security boundary.</p>
+        ${Object.entries(featureLabels).map(([key,label]) => `<label class="feature"><input type="checkbox" data-feature="${key}" ${data.features[key] !== false ? 'checked' : ''}>${esc(label)}</label>`).join('')}
+        <button type="submit">Save company settings</button><p id="companyEditStatus" role="status"></p>
+    </form>`;
+    $('companyEditForm').addEventListener('submit', async event => {
+        event.preventDefault();
+        const limit = Number($('editCompanyLimit').value);
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > 2147483647) {
+            $('companyEditStatus').textContent = 'Enter a valid positive employee limit.';
+            return;
+        }
+        const button = event.currentTarget.querySelector('button');
+        button.disabled = true;
+        $('companyEditStatus').textContent = 'Saving…';
+        const features = Object.fromEntries([...event.currentTarget.querySelectorAll('[data-feature]')].map(input => [input.dataset.feature,input.checked]));
+        try {
+            const result = await sb.rpc('platform_owner_update_company', {
+                p_company_id:companyId, p_name:$('editCompanyName').value.trim(), p_timezone:$('editCompanyTimezone').value.trim(),
+                p_employee_limit:limit, p_features:features
+            });
+            if (selected?.id !== companyId || container !== $('companyEdit')) return;
+            if (result.error) throw new Error(result.error.message);
+            await loadCompanies();
+            if (selected?.id === companyId && !$('listMessage').classList.contains('error')) $('listMessage').textContent = 'Company settings saved.';
+        } catch (error) {
+            if (selected?.id === companyId && container === $('companyEdit')) {
+                $('companyEditStatus').textContent = `Could not save settings: ${error.message}`;
+                button.disabled = false;
+            }
+        }
     });
 }
 async function loadHistory(kind, request, append = false) {
@@ -252,6 +336,108 @@ $('companyList').addEventListener('click', event => {
     historyRequest++;
     document.querySelectorAll('#companyList .company').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     renderCompany();
+});
+let emailSending = false;
+async function emailProgress(campaignId, action) {
+    const { data, error } = await sb.functions.invoke('platform-owner-email', { body: { campaignId, action } });
+    if (error) {
+        let message = error.message;
+        try { message = (await error.context?.json())?.error || message; } catch (_) {}
+        throw new Error(message);
+    }
+    if (!data || !Number.isInteger(data.pending) || !Number.isInteger(data.sent) ||
+        !Number.isInteger(data.failed) || !Number.isInteger(data.unknown) || !Number.isInteger(data.sending)) {
+        throw new Error('Invalid email progress response');
+    }
+    return data;
+}
+async function runOwnerEmail(campaignId, retry = false) {
+    if (emailSending) return;
+    emailSending = true;
+    const session = sessionRequest;
+    $('sendOwnerEmail').disabled = true;
+    $('resumeOwnerEmail').disabled = true;
+    $('retryOwnerEmail').disabled = true;
+    $('clearOwnerEmail').disabled = true;
+    try {
+        if (retry) await emailProgress(campaignId, 'retry');
+        let progress = await emailProgress(campaignId, 'progress');
+        while (progress.pending > 0 && session === sessionRequest) {
+            $('ownerEmailStatus').textContent = `Accepted: ${progress.sent}; waiting: ${progress.pending}; failed: ${progress.failed}; uncertain: ${progress.unknown + progress.sending}.`;
+            progress = await emailProgress(campaignId, 'send');
+            if (progress.pending > 0) await new Promise(resolve => setTimeout(resolve, 600));
+        }
+        if (session !== sessionRequest) return;
+        $('ownerEmailStatus').textContent = `Accepted by email provider: ${progress.sent}. Failed: ${progress.failed}. Uncertain: ${progress.unknown + progress.sending}. Provider acceptance does not guarantee delivery.`;
+        $('retryOwnerEmail').classList.toggle('hidden', progress.failed === 0);
+        if (progress.pending === 0 && progress.failed === 0 && progress.unknown === 0 && progress.sending === 0) {
+            localStorage.removeItem('platformOwnerEmailCampaign');
+            $('resumeOwnerEmail').classList.add('hidden');
+            $('clearOwnerEmail').classList.add('hidden');
+        }
+    } catch (error) {
+        $('ownerEmailStatus').textContent = `Email sending stopped: ${error.message}. Use Resume to check progress; do not start a duplicate email.`;
+        $('resumeOwnerEmail').classList.remove('hidden');
+    } finally {
+        emailSending = false;
+        $('sendOwnerEmail').disabled = false;
+        $('resumeOwnerEmail').disabled = false;
+        $('retryOwnerEmail').disabled = false;
+        $('clearOwnerEmail').disabled = false;
+    }
+}
+$('ownerEmailForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (emailSending) return;
+    if (localStorage.getItem('platformOwnerEmailCampaign')) {
+        $('ownerEmailStatus').textContent = 'Resume the previous email before starting a new one.';
+        return;
+    }
+    const company = $('emailScope').value === 'selected' ? selected : null;
+    if ($('emailScope').value === 'selected' && !company) {
+        $('ownerEmailStatus').textContent = 'Select a company first.';
+        return;
+    }
+    $('sendOwnerEmail').disabled = true;
+    const session = sessionRequest;
+    try {
+        const { data, error } = await sb.rpc('platform_owner_create_email', {
+            p_company_id: company?.id || null, p_subject: $('emailSubject').value.trim(), p_message: $('emailMessage').value.trim()
+        });
+        if (session !== sessionRequest) return;
+        if (error) throw new Error(error.message);
+        if (!data || !Number.isInteger(data.recipients) || !data.campaignId) throw new Error('Invalid email preparation response');
+        if (!data.recipients) { $('ownerEmailStatus').textContent = 'No active managers with email addresses found.'; return; }
+        if (!confirm(`Send this email to ${data.recipients} manager(s) ${company ? `at ${company.name}` : 'across all companies'}?`)) {
+            $('ownerEmailStatus').textContent = 'Email cancelled; nothing was sent.';
+            return;
+        }
+        localStorage.setItem('platformOwnerEmailCampaign', data.campaignId);
+        $('resumeOwnerEmail').classList.remove('hidden');
+        $('clearOwnerEmail').classList.remove('hidden');
+        await runOwnerEmail(data.campaignId);
+    } catch (error) {
+        $('ownerEmailStatus').textContent = `Could not prepare email: ${error.message}`;
+    } finally {
+        $('sendOwnerEmail').disabled = false;
+    }
+});
+$('resumeOwnerEmail').addEventListener('click', () => {
+    const campaignId = localStorage.getItem('platformOwnerEmailCampaign');
+    if (campaignId) runOwnerEmail(campaignId);
+});
+$('retryOwnerEmail').addEventListener('click', () => {
+    const campaignId = localStorage.getItem('platformOwnerEmailCampaign');
+    if (!campaignId || emailSending || !confirm('Retry only messages the email provider rejected? Uncertain messages will not be retried.')) return;
+    runOwnerEmail(campaignId, true);
+});
+$('clearOwnerEmail').addEventListener('click', () => {
+    if (!confirm('Stop tracking this email? Check uncertain deliveries before sending a duplicate. Pending recipients will not be sent.')) return;
+    localStorage.removeItem('platformOwnerEmailCampaign');
+    $('resumeOwnerEmail').classList.add('hidden');
+    $('retryOwnerEmail').classList.add('hidden');
+    $('clearOwnerEmail').classList.add('hidden');
+    $('ownerEmailStatus').textContent = 'Previous email cleared from this browser. Pending recipients were not sent.';
 });
 sb.auth.getSession().then(({ data, error }) => {
     if (error) $('loginError').textContent = `Could not restore session: ${error.message}`;
