@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Company dashboard · Arveit Schedules</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+    <style>
+        * { box-sizing:border-box; }
+        body { margin:0; font:15px/1.5 system-ui,sans-serif; color:#17382d; background:#f3f7f4; }
+        header { background:#173f32; color:white; padding:18px max(20px,calc((100vw - 1200px)/2)); display:flex; gap:16px; align-items:center; justify-content:space-between; }
+        h1 { font-size:1.35rem; margin:0; } h2 { font-size:1.1rem; margin:0 0 12px; }
+        h3 { font-size:1rem; margin:20px 0 8px; }
+        main { max-width:1200px; margin:24px auto; padding:0 20px; }
+        .card { background:white; border:1px solid #d5e4db; border-radius:14px; padding:20px; box-shadow:0 2px 8px #17382d0a; }
+        #login { max-width:430px; margin:50px auto; }
+        label { display:block; font-weight:600; margin:12px 0 4px; }
+        input { font:inherit; width:100%; padding:9px 10px; border:1px solid #bdcfc5; border-radius:8px; }
+        button, .link-button { font:inherit; border:1px solid #28644f; background:#28644f; color:white; padding:8px 13px; border-radius:8px; cursor:pointer; text-decoration:none; }
+        button.secondary, .link-button { background:white; color:#28644f; }
+        button:disabled { opacity:.5; cursor:not-allowed; }
+        button:focus-visible, a:focus-visible, input:focus-visible { outline:3px solid #d5a74d; outline-offset:2px; }
+        .actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+        .layout { display:grid; grid-template-columns:minmax(230px,340px) minmax(0,1fr); gap:16px; }
+        .search { display:flex; gap:8px; margin-bottom:12px; }
+        .company { width:100%; text-align:left; background:#fff; color:#17382d; border:1px solid #d5e4db; margin-bottom:8px; }
+        .company[aria-pressed="true"] { border-color:#28644f; background:#ecf6f0; }
+        .muted { color:#587367; font-size:.88rem; } .error { color:#9b2d26; }
+        .details { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; }
+        .details strong { display:block; font-size:.8rem; color:#587367; }
+        .scroll { overflow-x:auto; }
+        table { border-collapse:collapse; width:100%; min-width:540px; font-size:.9rem; }
+        th, td { text-align:left; border-bottom:1px solid #e4eee8; padding:8px 6px; vertical-align:top; }
+        th { color:#587367; font-size:.8rem; }
+        .notice { background:#fff7e2; padding:10px 12px; border-radius:8px; color:#62481a; }
+        .hidden { display:none !important; }
+        @media (max-width:700px) { .layout { grid-template-columns:1fr; } header { align-items:flex-start; } }
+    </style>
+</head>
+<body>
+<header>
+    <div><h1>Company dashboard</h1><div>Arveit Schedules · Platform owner</div></div>
+    <button id="signOut" class="secondary hidden" type="button">Sign out</button>
+</header>
+<main>
+    <section id="login" class="card">
+        <h2>Owner sign in</h2>
+        <p class="muted">Only the authorized platform-owner account can open this dashboard.</p>
+        <form id="loginForm">
+            <label for="email">Email</label><input id="email" type="email" autocomplete="username" required>
+            <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+            <button type="submit" style="margin-top:16px;">Sign in</button>
+        </form>
+        <p id="loginError" class="error" role="alert"></p>
+    </section>
+    <section id="dashboard" class="hidden">
+        <p class="notice">Read-only dashboard. Company controls and secure suspension are not yet available. Subscription status alone does not confirm payment.</p>
+        <div class="layout">
+            <div class="card">
+                <h2>Companies</h2>
+                <form id="searchForm" class="search">
+                    <input id="search" aria-label="Search company name or manager email" placeholder="Company or manager email" maxlength="120">
+                    <button type="submit">Search</button>
+                </form>
+                <p id="listMessage" class="muted" role="status"></p>
+                <div id="companyList"></div>
+                <div class="actions">
+                    <button id="previousPage" class="secondary" type="button">Previous</button>
+                    <span id="pageNumber" class="muted"></span>
+                    <button id="nextPage" class="secondary" type="button">Next</button>
+                </div>
+            </div>
+            <div id="companyDetail" class="card"><p class="muted">Select a company to view its details.</p></div>
+        </div>
+    </section>
+</main>
+<script>
+const sb = supabase.createClient('https://tgkwfhlcaqymdryvhyhn.supabase.co', 'sb_publishable_10p-M7cbSE1GFNg2-WziKg_6_Us-mtU');
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const date = value => {
+    if (!value) return 'Not available';
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? 'Not available' : parsed.toLocaleString();
+};
+const stripeDate = seconds => Number.isFinite(seconds) ? date(seconds * 1000) : 'Not available';
+function money(amount, currency) {
+    if (!Number.isFinite(amount) || !/^[a-z]{3}$/i.test(currency || '')) return 'Not available';
+    const code = currency.toUpperCase();
+    const zeroDecimal = ['BIF','CLP','DJF','GNF','JPY','KMF','KRW','MGA','PYG','RWF','VND','VUV','XAF','XOF','XPF'];
+    const major = amount / (zeroDecimal.includes(code) ? 1 : 100);
+    try { return new Intl.NumberFormat(undefined, { style:'currency', currency:code }).format(major); }
+    catch (_) { return `${major} ${code}`; }
+}
+let offset = 0, search = '', companies = [], selected = null, hasNext = false;
+let sessionRequest = 0, listRequest = 0, historyRequest = 0;
+const history = { invoices: { items:[], more:false }, charges: { items:[], more:false } };
+
+function clearDashboard() {
+    listRequest++; historyRequest++;
+    companies = []; selected = null;
+    $('companyList').replaceChildren();
+    $('companyDetail').textContent = 'Select a company to view its details.';
+    $('dashboard').classList.add('hidden');
+}
+async function showSession(session) {
+    const request = ++sessionRequest;
+    if (!session) {
+        clearDashboard();
+        $('signOut').classList.add('hidden');
+        $('login').classList.remove('hidden');
+        return;
+    }
+    const { data, error } = await sb.rpc('is_platform_owner');
+    if (request !== sessionRequest) return;
+    if (error || data !== true) {
+        clearDashboard();
+        $('signOut').classList.remove('hidden');
+        $('login').classList.remove('hidden');
+        $('loginError').textContent = error ? `Could not verify access: ${error.message}` : 'This account is not authorized for the company dashboard.';
+        return;
+    }
+    $('loginError').textContent = '';
+    $('login').classList.add('hidden');
+    $('signOut').classList.remove('hidden');
+    $('dashboard').classList.remove('hidden');
+    offset = 0;
+    await loadCompanies();
+}
+async function loadCompanies() {
+    const request = ++listRequest;
+    $('listMessage').textContent = 'Loading companies…';
+    $('previousPage').disabled = true;
+    $('nextPage').disabled = true;
+    const { data, error } = await sb.rpc('platform_owner_companies', { p_offset: offset, p_search: search });
+    if (request !== listRequest) return;
+    if (error || !Array.isArray(data)) {
+        $('listMessage').textContent = `Could not load companies: ${error?.message || 'Invalid response'}`;
+        $('listMessage').classList.add('error');
+        $('previousPage').disabled = offset === 0;
+        return;
+    }
+    $('listMessage').classList.remove('error');
+    hasNext = data.length > 30;
+    companies = data.slice(0, 30);
+    $('listMessage').textContent = companies.length ? '' : 'No companies found.';
+    $('companyList').innerHTML = companies.map(company => `<button type="button" class="company" data-company="${esc(company.id)}" aria-pressed="${selected?.id === company.id}">
+        <strong>${esc(company.name)}</strong><br><span class="muted">${esc(company.subscription?.status || 'No subscription record')}</span>
+    </button>`).join('');
+    $('pageNumber').textContent = `Page ${Math.floor(offset / 30) + 1}`;
+    $('previousPage').disabled = offset === 0;
+    $('nextPage').disabled = !hasNext;
+    const current = companies.find(company => company.id === selected?.id);
+    if (current) { historyRequest++; selected = current; renderCompany(); }
+    else {
+        historyRequest++; selected = null;
+        $('companyDetail').innerHTML = '<p class="muted">Select a company to view its details.</p>';
+    }
+}
+function renderCompany() {
+    if (!selected) return;
+    const company = selected, sub = company.subscription;
+    const customer = sub?.stripe_customer_id || '';
+    const stripeLink = /^cus_[A-Za-z0-9]+$/.test(customer)
+        ? `<a class="link-button" href="https://dashboard.stripe.com/customers/${esc(customer)}" target="_blank" rel="noopener noreferrer">Open customer in Stripe</a>` : '';
+    $('companyDetail').innerHTML = `<h2>${esc(company.name)}</h2>
+        <div class="details">
+            <div><strong>Company ID</strong>${esc(company.id)}</div>
+            <div><strong>Created</strong>${esc(date(company.created_at))}</div>
+            <div><strong>Company identifier</strong>${esc(company.slug || 'Not set')}</div>
+            <div><strong>Time zone</strong>${esc(company.timezone || 'Not set')}</div>
+            <div><strong>Active staff</strong>${esc(company.active_employee_count)}</div>
+            <div><strong>Staff limit</strong>${esc(sub?.employee_limit ?? 'Not available')}</div>
+            <div><strong>Subscription status</strong>${esc(sub?.status || 'No record')}</div>
+            <div><strong>Plan</strong>${esc(sub?.plan || 'Not available')}</div>
+            <div><strong>Trial ends</strong>${esc(date(sub?.trial_ends_at))}</div>
+            <div><strong>Current period ends</strong>${esc(date(sub?.current_period_end))}</div>
+            <div><strong>Complimentary access ends</strong>${sub?.status === 'complimentary' && !sub.complimentary_until ? 'No end date' : esc(date(sub?.complimentary_until))}</div>
+            <div><strong>Cancellation at period end</strong>${sub ? (sub.cancel_at_period_end ? 'Yes' : 'No') : 'Not available'}</div>
+        </div>
+        <h3>Manager contacts</h3>
+        ${company.managers.length ? company.managers.map(manager => `<p>${esc(manager.name)} · ${esc(manager.role)}<br>${esc(manager.email || 'No email')} · ${esc(manager.phone || 'No phone')}</p>`).join('') : '<p class="muted">No active managers found.</p>'}
+        <h3>Stripe billing history</h3>
+        <p class="muted">Invoices and payments come from Stripe. Subscription status above is not proof of payment.</p>
+        <div class="actions"><button id="loadBilling" type="button">Load billing history</button>${stripeLink}</div>
+        <div id="billingResults"></div>`;
+    $('loadBilling').addEventListener('click', () => {
+        history.invoices = { items:[], more:false };
+        history.charges = { items:[], more:false };
+        $('billingResults').innerHTML = '<section><h3>Invoices</h3><div id="invoices"></div></section><section><h3>Payments</h3><div id="charges"></div></section>';
+        const request = ++historyRequest;
+        loadHistory('invoices', request);
+        loadHistory('charges', request);
+    });
+}
+async function loadHistory(kind, request, append = false) {
+    const container = $(kind);
+    if (!container || !selected) return;
+    const companyId = selected.id;
+    const state = history[kind];
+    const cursor = append && state.items.length ? state.items[state.items.length - 1].id : null;
+    container.innerHTML = '<p class="muted">Loading…</p>';
+    try {
+        const { data, error } = await sb.functions.invoke('platform-owner-billing', { body: { companyId, kind, cursor } });
+        if (request !== historyRequest || selected?.id !== companyId) return;
+        if (error) {
+            let message = error.message;
+            try { message = (await error.context?.json())?.error || message; } catch (_) {}
+            throw new Error(message);
+        }
+        if (!data || !Array.isArray(data.items)) throw new Error('Invalid billing response');
+        state.items = append ? [...state.items, ...data.items] : data.items;
+        state.more = data.hasMore === true;
+        if (data.noCustomer) { container.innerHTML = '<p class="muted">No Stripe customer is linked. Payment status is unknown.</p>'; return; }
+        if (!state.items.length) { container.innerHTML = '<p class="muted">No records found in Stripe.</p>'; return; }
+        const rows = state.items.map(item => kind === 'invoices'
+            ? `<tr><td>${esc(stripeDate(item.created))}</td><td>${esc(item.status || 'Unknown')}</td><td>${esc(money(item.amountDue, item.currency))}</td><td>${esc(money(item.amountPaid, item.currency))}</td><td>${esc(stripeDate(item.paidAt))}</td></tr>`
+            : `<tr><td>${esc(stripeDate(item.created))}</td><td>${esc(item.status || 'Unknown')}${item.paid && !item.captured ? ' (not captured)' : ''}${item.disputed ? ' · disputed' : ''}</td><td>${esc(money(item.amount, item.currency))}</td><td>${esc(money(item.amountRefunded, item.currency))}</td></tr>`).join('');
+        const headings = kind === 'invoices'
+            ? '<th>Created</th><th>Status</th><th>Due</th><th>Paid</th><th>Paid at</th>'
+            : '<th>Created</th><th>Status</th><th>Amount</th><th>Refunded</th>';
+        container.innerHTML = `<div class="scroll"><table><thead><tr>${headings}</tr></thead><tbody>${rows}</tbody></table></div>${state.more ? '<button type="button" class="secondary more" style="margin-top:10px;">Load older</button>' : ''}`;
+        container.querySelector('.more')?.addEventListener('click', () => loadHistory(kind, request, true));
+    } catch (error) {
+        if (request !== historyRequest || selected?.id !== companyId) return;
+        container.innerHTML = `<p class="error">Could not load ${esc(kind === 'invoices' ? 'invoices' : 'payments')}: ${esc(error.message)}</p><button class="secondary retry" type="button">Retry</button>`;
+        container.querySelector('.retry').addEventListener('click', () => loadHistory(kind, request, append));
+    }
+}
+$('loginForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    $('loginError').textContent = '';
+    const { data, error } = await sb.auth.signInWithPassword({ email:$('email').value.trim(), password:$('password').value });
+    $('password').value = '';
+    if (error) { $('loginError').textContent = error.message; return; }
+    await showSession(data.session);
+});
+$('signOut').addEventListener('click', async () => {
+    const { error } = await sb.auth.signOut();
+    if (error) { alert(`Could not sign out: ${error.message}`); return; }
+    await showSession(null);
+});
+$('searchForm').addEventListener('submit', event => { event.preventDefault(); search = $('search').value.trim(); offset = 0; loadCompanies(); });
+$('previousPage').addEventListener('click', () => { offset = Math.max(0, offset - 30); loadCompanies(); });
+$('nextPage').addEventListener('click', () => { if (hasNext) { offset += 30; loadCompanies(); } });
+$('companyList').addEventListener('click', event => {
+    const button = event.target.closest('[data-company]');
+    if (!button) return;
+    selected = companies.find(company => company.id === button.dataset.company);
+    if (!selected) return;
+    historyRequest++;
+    document.querySelectorAll('#companyList .company').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+    renderCompany();
+});
+sb.auth.getSession().then(({ data, error }) => {
+    if (error) $('loginError').textContent = `Could not restore session: ${error.message}`;
+    else showSession(data.session);
+});
+</script>
+</body>
+</html>
