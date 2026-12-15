@@ -1,0 +1,22 @@
+project_id = "tgkwfhlcaqymdryvhyhn"
+
+[functions.calendar-feed]
+verify_jwt = false
+
+[functions.web-push]
+verify_jwt = true
+
+[functions.weekly-report]
+verify_jwt = true
+
+[functions.timeoff-reminders]
+verify_jwt = true
+
+[functions.billing]
+verify_jwt = false
+
+[functions.platform-owner-billing]
+verify_jwt = true
+
+[functions.platform-owner-email]
+verify_jwt = true
