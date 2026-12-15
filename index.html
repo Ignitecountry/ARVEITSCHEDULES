@@ -95,9 +95,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .announcement-form textarea { resize:vertical; }
 .announcement-form input:focus, .announcement-form textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
 .preference-form { max-width:900px; }
-.preference-hours { display:flex; flex-direction:column; gap:5px; width:150px; max-width:100%; color:#38584b; font-size:.8rem; font-weight:600; }
-.preference-hours input { width:100%; min-height:46px; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; background:#fff; color:#1e2b2f; font-size:.9rem; }
-.preference-hours input:focus-visible { outline:3px solid #d4a74c; outline-offset:2px; }
+.preference-hours { display:flex; flex-direction:column; gap:5px; color:#38584b; font-size:.8rem; font-weight:600; }
 .preference-form > .schedule-request-section { margin-top:12px; }
 .preference-days { display:grid; gap:6px; }
 .preference-day { min-width:0; padding:10px; background:#fff; border:1px solid #e2ece6; border-radius:8px; }
@@ -1232,9 +1230,9 @@ td.shift-cell.to-pending { background:#fff7cf; }
         <summary>My scheduling preferences</summary>
         <p style="font-size:.8rem;margin:8px 0;">These are preferences, not guarantees: you may still be scheduled outside them. Submit changes for manager review; previous preferences are suspended while a request is pending. Choose an assigned schedule table, times, or both for each day. If you have only one table, it is selected automatically. A shift matches preferred times when it fits entirely between them. For overnight times, enter an end time earlier than the start.</p>
         <form id="desiredHoursForm" class="schedule-request preference-form">
-            <label for="desiredHoursInput" class="preference-hours">Hours per week
-                <input id="desiredHoursInput" type="number" min="0" max="168" step="0.5">
-            </label>
+            <div class="preference-hours">Requested hours per week: <strong id="preferenceHoursTotal" aria-live="polite">0 hours</strong></div>
+            <p style="font-size:.8rem;margin:4px 0 8px;">Complete time ranges are added before using the total as your auto-fill target. Each range over 6 hours deducts a 30-minute lunch; ranges of 8 hours or more deduct 1 hour. With no complete ranges, no hours target is set.</p>
+            <p id="previousPreferenceHours" style="font-size:.8rem;margin:4px 0 8px;" hidden></p>
             <div class="schedule-request-section">
                 <div class="schedule-request-label">Preferred days and times</div>
                 <div id="preferredTimesInputs" class="preference-days"></div>
@@ -2268,7 +2266,7 @@ const WEEKDAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Frida
 let currentUnavail = { recurring: [], one_off: [], notes: '' };
 let myUnavailability = null;
 let myUnavailabilityPending = false, scheduleChangeRequests = [];
-let timeoffLoadSequence = 0, scheduleChangeLoadSequence = 0;
+let timeoffLoadSequence = 0, scheduleChangeLoadSequence = 0, managerPreferencesLoadSequence = 0;
 let mobileRequestState = null;
 let activeRequestTab = 'pending';
 let allUnavailability = {};      // { userId: { recurring:[], one_off:[], notes } }
@@ -2564,6 +2562,36 @@ $('preferredTimesInputs').innerHTML = [1,2,3,4,5,6,0].map(day => `
 $('preferenceTimeHour').innerHTML = Array.from({length:12}, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
 $('preferenceTimeMinute').innerHTML = Array.from({length:60}, (_, i) => `<option value="${String(i).padStart(2, '0')}">${String(i).padStart(2, '0')}</option>`).join('');
 let preferenceTimeTarget = null;
+let loadedPreferenceHours = null;
+function preferenceHoursMinutes(preferredTimes) {
+    return preferredTimes.reduce((total, item) => {
+        const interval = autoShiftMinutes(new Date(), item.start, item.end);
+        if (!interval) return total;
+        const minutes = interval.until - interval.from;
+        return total + minutes - shiftLunchDeduction(minutes / 60) * 60;
+    }, 0);
+}
+function formatPreferenceHours(minutes) {
+    const hours = Math.floor(minutes / 60), remaining = minutes % 60;
+    return `${hours} ${hours === 1 ? 'hour' : 'hours'}${remaining ? ` ${remaining} ${remaining === 1 ? 'minute' : 'minutes'}` : ''}`;
+}
+function preferenceHoursTarget(minutes) {
+    return minutes ? Math.round(minutes / 60 * 100) / 100 : null;
+}
+function employeePreferenceTimes(form) {
+    return [1,2,3,4,5,6,0].map(day => ({
+        start: form.querySelector(`[data-preferred-start="${day}"]`).value,
+        end: form.querySelector(`[data-preferred-end="${day}"]`).value
+    }));
+}
+function updateEmployeePreferenceHours(form) {
+    const minutes = preferenceHoursMinutes(employeePreferenceTimes(form));
+    $('preferenceHoursTotal').textContent = formatPreferenceHours(minutes);
+    const previous = $('previousPreferenceHours');
+    previous.hidden = loadedPreferenceHours == null || loadedPreferenceHours === preferenceHoursTarget(minutes);
+    previous.textContent = previous.hidden ? '' :
+        `Your last saved or requested hours target is ${loadedPreferenceHours} hours. Submitting replaces it with the total above.`;
+}
 function updatePreferenceTimeButton(form, day, kind) {
     const value = form.querySelector(`[data-preferred-${kind}="${day}"]`).value;
     form.querySelector(`[data-pick-preference-time="${day}"][data-kind="${kind}"] [data-preference-time-value]`).textContent =
@@ -2594,6 +2622,7 @@ $('desiredHoursForm').addEventListener('click', event => {
     form.querySelector(`[data-preferred-end="${day}"]`).value = '';
     updatePreferenceTimeButton(form, day, 'start');
     updatePreferenceTimeButton(form, day, 'end');
+    updateEmployeePreferenceHours(form);
 });
 $('cancelPreferenceTime').onclick = () => $('preferenceTimeDialog').close();
 $('preferenceTimeDialog').addEventListener('close', () => { preferenceTimeTarget = null; });
@@ -2602,6 +2631,7 @@ $('setPreferenceTime').onclick = () => {
     const hour = Number($('preferenceTimeHour').value) % 12 + ($('preferenceTimePeriod').value === 'PM' ? 12 : 0);
     preferenceTimeTarget.input.value = `${String(hour).padStart(2, '0')}:${$('preferenceTimeMinute').value}`;
     updatePreferenceTimeButton(preferenceTimeTarget.form, preferenceTimeTarget.day, preferenceTimeTarget.kind);
+    updateEmployeePreferenceHours(preferenceTimeTarget.form);
     $('preferenceTimeDialog').close();
 };
 let preferencesRequest = 0;
@@ -2610,6 +2640,8 @@ $('desiredHoursPanel').addEventListener('toggle', async () => {
     if (!$('desiredHoursPanel').open || !currentUser) return;
     if (offlineScheduleMode) { $('desiredHoursStatus').textContent = 'Reconnect to load preferences.'; return; }
     const user = currentUser, form = $('desiredHoursForm');
+    loadedPreferenceHours = null;
+    $('previousPreferenceHours').hidden = true;
     form.querySelectorAll('input,select,button').forEach(element => { element.disabled = true; });
     $('desiredHoursStatus').textContent = 'Loading…';
     try {
@@ -2617,7 +2649,9 @@ $('desiredHoursPanel').addEventListener('toggle', async () => {
         if (error) throw new Error(error.message);
         if (!data || !Array.isArray(data.preferredTimes)) throw new Error('Invalid preferences response');
         if (currentUser !== user || request !== preferencesRequest) return;
-        $('desiredHoursInput').value = data.desiredHours == null ? '' : String(data.desiredHours);
+        loadedPreferenceHours = data.desiredHours == null ? null : Number(data.desiredHours);
+        if (loadedPreferenceHours !== null && (!Number.isFinite(loadedPreferenceHours) || loadedPreferenceHours < 0 || loadedPreferenceHours > 168))
+            throw new Error('Invalid hours target');
         const groups = preferenceGroupsForTypes(user.types);
         form.querySelectorAll('[data-preferred-start], [data-preferred-end]').forEach(element => { element.value = ''; });
         form.querySelectorAll('[data-preferred-position]').forEach(element => {
@@ -2645,6 +2679,7 @@ $('desiredHoursPanel').addEventListener('toggle', async () => {
             label.hidden = !single;
             label.textContent = single ? `Position: ${groups[0].name}` : '';
         }
+        updateEmployeePreferenceHours(form);
         $('desiredHoursStatus').textContent = data.pending
             ? 'Pending manager review. Previous preferences are suspended until a decision is made.' : '';
         form.querySelectorAll('input,select,button').forEach(element => { element.disabled = false; });
@@ -2656,12 +2691,7 @@ $('desiredHoursPanel').addEventListener('toggle', async () => {
 });
 $('desiredHoursForm').addEventListener('submit', async event => {
     event.preventDefault();
-    if (!currentUser || offlineScheduleMode) return showToast('Reconnect to save desired hours', 'warning');
-    const raw = $('desiredHoursInput').value;
-    const hours = raw === '' ? null : Number(raw);
-    if (hours !== null && (!Number.isFinite(hours) || hours < 0 || hours > 168)) {
-        return showToast('Enter hours between 0 and 168', 'warning');
-    }
+    if (!currentUser || offlineScheduleMode) return showToast('Reconnect to save scheduling preferences', 'warning');
     const preferredTimes = [], groups = preferenceGroupsForTypes(currentUser.types);
     for (const weekday of [1,2,3,4,5,6,0]) {
         const start = document.querySelector(`[data-preferred-start="${weekday}"]`).value;
@@ -2678,9 +2708,14 @@ $('desiredHoursForm').addEventListener('submit', async event => {
     const user = currentUser, form = event.currentTarget, request = preferencesRequest;
     form.querySelectorAll('input,select,button').forEach(element => { element.disabled = true; });
     try {
+        const hours = preferenceHoursTarget(preferenceHoursMinutes(preferredTimes));
         const { error } = await sb.rpc('set_my_schedule_preferences', { p_hours: hours, p_preferred_times: preferredTimes });
         if (error) throw new Error(error.message);
-        if (currentUser === user) $('desiredHoursStatus').textContent = 'Submitted for manager review. Previous preferences are suspended.';
+        if (currentUser === user && preferencesRequest === request) {
+            loadedPreferenceHours = hours;
+            updateEmployeePreferenceHours(form);
+            $('desiredHoursStatus').textContent = 'Submitted for manager review. Previous preferences are suspended.';
+        }
     } catch (error) {
         if (currentUser === user) $('desiredHoursStatus').textContent = 'Could not save preferences: ' + error.message;
     } finally {
@@ -2694,10 +2729,11 @@ function calcHours(start, end) {
     if (!start || !end) return { raw: 0, hours: 0, lunch: false, invalid: true };
     const [sh, sm] = start.split(':').map(Number);
     const [eh, em] = end.split(':').map(Number);
-    let raw = (eh + em / 60) - (sh + sm / 60);
-    if (raw === 0) return { raw: 0, hours: 0, lunch: false, invalid: true };
-    if (raw < 0) raw += 24;
-    const lunchDeduction = raw >= 8 ? 1 : raw > 6 ? 0.5 : 0;
+    let minutes = (eh * 60 + em) - (sh * 60 + sm);
+    if (minutes === 0) return { raw: 0, hours: 0, lunch: false, invalid: true };
+    if (minutes < 0) minutes += 1440;
+    const raw = minutes / 60;
+    const lunchDeduction = shiftLunchDeduction(raw);
     const lunch = lunchDeduction > 0;
     return {
         raw: Math.round(raw * 100) / 100,
@@ -2705,6 +2741,9 @@ function calcHours(start, end) {
         lunch,
         invalid: false
     };
+}
+function shiftLunchDeduction(hours) {
+    return hours >= 8 ? 1 : hours > 6 ? 0.5 : 0;
 }
 function timeoffOccursOn(req, date) {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -2948,6 +2987,7 @@ async function handleAuthChange(event, session) {
         scheduleChangeRequests = [];
         timeoffLoadSequence++;
         scheduleChangeLoadSequence++;
+        managerPreferencesLoadSequence++;
         mobileRequestState = null;
         $('mobileRequestsDot').hidden = true;
         $('timeoffRequestsDot').hidden = true;
@@ -7735,7 +7775,7 @@ function renderSchedulingRequestDetails(request) {
             (p.notes ? section('Notes', `<div class="schedule-request-value schedule-request-notes">${esc(p.notes)}</div>`) : '');
     }
     const preferred = p.preferredTimes || [];
-    return section('Desired hours', `<div class="schedule-request-value">${p.desiredHours == null ? 'No preference' : `${esc(p.desiredHours)} hours per week`}</div>`) +
+    return section('Weekly hours target', `<div class="schedule-request-value">${p.desiredHours == null ? 'No preference' : `${esc(p.desiredHours)} hours per week`}</div>`) +
         section('Preferred days and times', preferred.length ? rows(preferred.map(item => {
             const position = item.group ? (scheduleRoleSettings.groups.find(group => group.id === item.group)?.name || item.group) : item.position;
             return row(WEEKDAY_NAMES[item.weekday], [item.start ? timeRange(item) : 'Any time', position].filter(Boolean).join(' · '));
@@ -7815,20 +7855,36 @@ async function decideScheduleRequest(request, approve, hours = null, preferredTi
 }
 async function editManagerSchedulePreferences(userId, request = null) {
     if (!isManager()) return;
+    const sequence = ++managerPreferencesLoadSequence;
     const person = employees.find(item => item.id === userId);
     if (!person) return showToast('Choose an active employee', 'warning');
     const user = currentUser;
-    const { data, error } = await sb.rpc('auto_schedule_preferences', { p_company_id: user.companyId });
-    if (currentUser !== user) return;
-    if (error) return showToast('Could not load preferences: ' + error.message, 'denied');
-    const effective = data.find(item => item.user_id === userId);
-    if (!effective) return showToast('Employee changed. Reload and try again.', 'warning');
-    const values = request?.payload || { desiredHours: effective.desired_weekly_hours, preferredTimes: effective.preferred_times };
+    let values = request?.payload;
+    if (!request) {
+        let rows;
+        try {
+            rows = await autoScheduleRows(() => sb.rpc('auto_schedule_preferences', { p_company_id: user.companyId }).order('user_id'));
+        } catch (error) {
+            if (currentUser === user && sequence === managerPreferencesLoadSequence)
+                showToast('Could not load preferences: ' + error.message, 'denied');
+            return;
+        }
+        if (currentUser !== user || !isManager() || sequence !== managerPreferencesLoadSequence) return;
+        const effective = rows.find(item => item.user_id === userId);
+        if (!effective) return showToast('Employee changed. Reload and try again.', 'warning');
+        values = { desiredHours: effective.desired_weekly_hours, preferredTimes: effective.preferred_times };
+    }
+    if (!values || !Array.isArray(values.preferredTimes))
+        return showToast('These scheduling preferences are invalid. Ask the employee to submit them again.', 'warning');
     const groups = preferenceGroupsForTypes(person.types);
+    const originalTarget = values.desiredHours == null ? null : Number(values.desiredHours);
+    const calculatedTarget = preferenceHoursTarget(preferenceHoursMinutes(values.preferredTimes));
     const editor = $('managerPreferencesEditor');
-    editor.innerHTML = `<form id="managerPreferencesForm" style="margin-top:12px;border-top:1px solid #d0dfd7;padding-top:10px;">
+    editor.innerHTML = `<form id="managerPreferencesForm" tabindex="-1" aria-label="Scheduling preferences for ${esc(person.name)}" style="margin-top:12px;border-top:1px solid #d0dfd7;padding-top:10px;scroll-margin-top:12px;">
         <strong>${esc(person.name)} — ${request ? 'review request' : 'set preferences'}</strong>
-        <label>Desired hours per week <input type="number" min="0" max="168" step="0.5" name="hours" value="${esc(values.desiredHours ?? '')}"></label>
+        <p>Requested hours per week: <strong data-manager-hours-total aria-live="polite"></strong><br>
+        <small>Complete time ranges are totaled after lunch deductions and used as the auto-fill target. Over 6 hours deducts 30 minutes; 8 hours or more deducts 1 hour.</small></p>
+        ${originalTarget !== calculatedTarget ? `<p>Previous hours target: ${originalTarget == null ? 'No preference' : `${esc(values.desiredHours)} hours`}. Saving replaces it with the calculated total.</p>` : ''}
         ${[1,2,3,4,5,6,0].map(day => {
             const item = (values.preferredTimes || []).find(entry => Number(entry.weekday) === day) || {};
             const selected = preferenceGroupSelection(item);
@@ -7843,11 +7899,18 @@ async function editManagerSchedulePreferences(userId, request = null) {
         <button type="button" class="btn-small btn-outline" data-cancel-preferences>Cancel</button>
     </form>`;
     const form = $('managerPreferencesForm');
-    form.querySelector('[data-cancel-preferences]').onclick = () => editor.replaceChildren();
+    const managerTimes = () => Array.from(form.querySelectorAll('[data-manager-day]'), row => ({
+        start: row.querySelector('[data-start]').value, end: row.querySelector('[data-end]').value
+    }));
+    const updateManagerHours = () => {
+        form.querySelector('[data-manager-hours-total]').textContent = formatPreferenceHours(preferenceHoursMinutes(managerTimes()));
+    };
+    form.addEventListener('input', updateManagerHours);
+    updateManagerHours();
+    form.querySelector('[data-cancel-preferences]').onclick = () => { managerPreferencesLoadSequence++; editor.replaceChildren(); };
     form.onsubmit = async event => {
         event.preventDefault();
-        const raw = form.elements.hours.value, hours = raw === '' ? null : Number(raw), preferredTimes = [];
-        if (hours !== null && (!Number.isFinite(hours) || hours < 0 || hours > 168)) return showToast('Enter hours between 0 and 168', 'warning');
+        const preferredTimes = [];
         for (const row of form.querySelectorAll('[data-manager-day]')) {
             const weekday = Number(row.dataset.managerDay), start = row.querySelector('[data-start]').value;
             const end = row.querySelector('[data-end]').value, select = row.querySelector('[data-position]');
@@ -7856,6 +7919,7 @@ async function editManagerSchedulePreferences(userId, request = null) {
             if (select.value && !groups.some(item => item.id === select.value)) return showToast('Choose an available position or clear the outdated position', 'warning');
             if (start || group) preferredTimes.push({ weekday, ...(start ? { start, end } : {}), ...(group ? { group } : {}) });
         }
+        const hours = preferenceHoursTarget(preferenceHoursMinutes(preferredTimes));
         form.querySelectorAll('button').forEach(button => { button.disabled = true; });
         try {
             await decideScheduleRequest(request || { user_id: userId, request_type: 'preferences' }, true, hours, preferredTimes);
@@ -7863,6 +7927,8 @@ async function editManagerSchedulePreferences(userId, request = null) {
             form.querySelectorAll('button').forEach(button => { button.disabled = false; });
         }
     };
+    form.focus({ preventScroll: true });
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 function renderEmployeeRolesPanel() {
     if (!isManagerOrAssistant()) return;
