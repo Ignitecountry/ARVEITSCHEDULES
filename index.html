@@ -323,6 +323,20 @@ td.shift-cell.unavail-conflict-hover {
 .request-actions .approve-btn:hover { background:#1e5442; }
 .request-actions .deny-btn { background:transparent; color:#a1411c; border:1px solid #e0b8a0; border-radius:20px; padding:4px 12px; font-size:.7rem; font-weight:500; cursor:pointer; transition:.15s; display:inline-flex; align-items:center; gap:3px; }
 .request-actions .deny-btn:hover { background:#f8e0d0; }
+.schedule-request { background:#f8fbf9; border:1px solid #d5e5dc; border-radius:14px; padding:16px; margin-bottom:10px; min-width:0; }
+.schedule-request-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; margin-bottom:12px; }
+.schedule-request-name { color:#1e3f34; font-size:1rem; overflow-wrap:anywhere; }
+.schedule-request-type { color:#205c47; background:#e2f1e8; border-radius:20px; padding:4px 10px; font-size:.75rem; font-weight:700; }
+.schedule-request-section + .schedule-request-section { margin-top:12px; }
+.schedule-request-label { color:#4b6b5e; font-size:.75rem; font-weight:700; margin-bottom:5px; }
+.schedule-request-list { list-style:none; padding:0; margin:0; display:grid; gap:5px; }
+.schedule-request-row { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; background:#fff; border:1px solid #e2ece6; border-radius:8px; padding:8px 10px; color:#25483b; font-size:.875rem; line-height:1.4; overflow-wrap:anywhere; }
+.schedule-request-row strong { color:#1e3f34; }
+.schedule-request-value { font-size:.875rem; color:#25483b; line-height:1.45; overflow-wrap:anywhere; }
+.schedule-request-notes { white-space:pre-wrap; }
+.schedule-request-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.schedule-request-actions .btn-small { min-height:40px; }
+.schedule-request-approved { margin-top:12px; font-size:.75rem; color:#5b746a; }
 .empty-state { text-align:center; padding:18px 10px; color:#a0b8ab; font-size:.8rem; }
 .empty-state i { font-size:1.5rem; margin-bottom:6px; display:block; color:#c9dfd4; }
 .invite-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
@@ -7530,14 +7544,43 @@ window.decideTimeoff = async function (id, status) {
 };
 
 /* ---------------- EMPLOYEE ROLES ---------------- */
-function describeSchedulingRequest(request) {
+function renderSchedulingRequestDetails(request) {
     const p = request.payload;
-    return request.request_type === 'unavailability'
-        ? [...(p.recurring || []).map(item => `${WEEKDAY_NAMES[item.weekday]} ${formatTime(item.start)}–${formatTime(item.end)}`),
-            ...(p.one_off || []).map(item => `${item.date} ${formatTime(item.start)}–${formatTime(item.end)}`),
-            ...(p.notes ? [p.notes] : [])].join('; ') || 'No unavailable hours'
-        : `${p.desiredHours == null ? 'No desired hours' : p.desiredHours + ' hours/week'}; ` +
-            (p.preferredTimes || []).map(item => `${WEEKDAY_NAMES[item.weekday]} ${item.start ? formatTime(item.start) + '–' + formatTime(item.end) : ''} ${item.group ? (scheduleRoleSettings.groups.find(group => group.id === item.group)?.name || item.group) : (item.position || '')}`).join('; ');
+    const section = (label, content) => `<div class="schedule-request-section"><div class="schedule-request-label">${label}</div>${content}</div>`;
+    const rows = items => `<ul class="schedule-request-list">${items.join('')}</ul>`;
+    const row = (label, detail) => `<li class="schedule-request-row"><strong>${esc(label)}</strong><span>${esc(detail)}</span></li>`;
+    const timeRange = item => `${formatTime(item.start)} – ${formatTime(item.end)}`;
+    if (request.request_type === 'unavailability') {
+        const recurring = p.recurring || [], oneOff = p.one_off || [];
+        return (recurring.length ? section('Repeats every week', rows(recurring.map(item =>
+            row(WEEKDAY_NAMES[item.weekday], timeRange(item))))) : '') +
+            (oneOff.length ? section('Specific dates', rows(oneOff.map(item =>
+                row(formatDateShort(parseYmd(item.date)), timeRange(item))))) : '') +
+            (!recurring.length && !oneOff.length ? section('Unavailable hours', '<div class="schedule-request-value">No unavailable hours</div>') : '') +
+            (p.notes ? section('Notes', `<div class="schedule-request-value schedule-request-notes">${esc(p.notes)}</div>`) : '');
+    }
+    const preferred = p.preferredTimes || [];
+    return section('Desired hours', `<div class="schedule-request-value">${p.desiredHours == null ? 'No preference' : `${esc(p.desiredHours)} hours per week`}</div>`) +
+        section('Preferred days and times', preferred.length ? rows(preferred.map(item => {
+            const position = item.group ? (scheduleRoleSettings.groups.find(group => group.id === item.group)?.name || item.group) : item.position;
+            return row(WEEKDAY_NAMES[item.weekday], [item.start ? timeRange(item) : 'Any time', position].filter(Boolean).join(' · '));
+        })) : '<div class="schedule-request-value">No preferred days or times</div>');
+}
+function renderSchedulingRequestCard(request, person, approved = false) {
+    return `<article class="schedule-request">
+        <div class="schedule-request-header">
+            <strong class="schedule-request-name">${esc(person?.name || 'Unknown employee')}</strong>
+            <span class="schedule-request-type">${request.request_type === 'preferences' ? 'Scheduling preferences' : 'Unavailability'}</span>
+        </div>
+        ${renderSchedulingRequestDetails(request)}
+        ${approved ? `<div class="schedule-request-approved">Approved ${esc(new Date(request.approved_at).toLocaleString())}</div>` :
+            `<div class="schedule-request-actions">
+                ${request.request_type === 'preferences'
+                    ? `<button type="button" class="btn-small" data-edit-request="${esc(request.id)}">Review and edit</button>`
+                    : `<button type="button" class="btn-small" data-approve-request="${esc(request.id)}">Approve</button>`}
+                <button type="button" class="btn-small btn-outline" data-reject-request="${esc(request.id)}">Reject</button>
+            </div>`}
+    </article>`;
 }
 async function loadApprovedSchedulingRequests() {
     if (!isManager()) return;
@@ -7550,11 +7593,7 @@ async function loadApprovedSchedulingRequests() {
         if (currentUser !== user) return;
         list.innerHTML = rows.length ? rows.map(request => {
             const person = employees.find(item => item.id === request.user_id);
-            return `<div class="request-item"><div class="request-info">
-                <span class="request-name">${esc(person?.name || 'Unknown employee')} — ${request.request_type === 'preferences' ? 'Scheduling preferences' : 'Unavailability'}</span>
-                <span class="request-detail">${esc(describeSchedulingRequest(request))}</span>
-                <span class="request-date">Approved ${esc(new Date(request.approved_at).toLocaleString())}</span>
-            </div></div>`;
+            return renderSchedulingRequestCard(request, person, true);
         }).join('') : '<p>No scheduling requests have been approved since history was enabled.</p>';
     } catch (error) {
         if (currentUser === user) list.textContent = 'Could not load approved scheduling requests: ' + error.message;
@@ -7580,15 +7619,7 @@ async function loadScheduleChangeRequests() {
     selector.value = selected;
     $('scheduleRequestsList').innerHTML = data.length ? data.map(request => {
         const person = employees.find(item => item.id === request.user_id);
-        const description = describeSchedulingRequest(request);
-        return `<div style="border-top:1px solid #d0dfd7;padding:8px 0;">
-            <strong>${esc(person?.name || 'Unknown employee')} — ${request.request_type === 'preferences' ? 'Scheduling preferences' : 'Unavailability'}</strong>
-            <p>${esc(description)}</p>
-            ${request.request_type === 'preferences'
-                ? `<button type="button" class="btn-small" data-edit-request="${esc(request.id)}">Review and edit</button>`
-                : `<button type="button" class="btn-small" data-approve-request="${esc(request.id)}">Approve</button>`}
-            <button type="button" class="btn-small btn-outline" data-reject-request="${esc(request.id)}">Reject</button>
-        </div>`;
+        return renderSchedulingRequestCard(request, person);
     }).join('') : '<p>No pending scheduling requests.</p>';
     return true;
 }
