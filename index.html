@@ -44,6 +44,10 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .manager-tabs button[aria-selected="true"] { background:var(--company-primary); color:#fff; }
 .manager-tabs button:focus-visible { outline:3px solid #d4a74c; outline-offset:2px; }
 .mobile-app-nav { display:none; }
+.mobile-request-icon { position:relative; }
+.request-unread-dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:#d21f2c; margin-left:4px; vertical-align:middle; }
+.request-unread-dot[hidden] { display:none; }
+.mobile-request-icon .request-unread-dot { position:absolute; top:-3px; right:-6px; margin:0; border:1px solid #fff; width:10px; height:10px; }
 .brand h1 { font-size:1.5rem; font-weight:600; letter-spacing:-.5px; color:#1e4a3b; }
 .brand span { font-weight:350; color:#6b7f78; font-size:.85rem; display:block; margin-top:2px; }
 .user-badge { display:flex; align-items:center; gap:10px; background:#edf4f0; padding:6px 14px; border-radius:60px; font-weight:500; border:1px solid #cad9d2; font-size:.85rem; flex-wrap:wrap; }
@@ -1102,7 +1106,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
 <div class="app-container" id="appContainer" data-mobile-view="schedule" style="display:none;">
     <nav class="mobile-app-nav" id="mobileAppNav" aria-label="Mobile shortcuts">
         <button type="button" data-mobile-destination="schedule"><i class="fas fa-calendar-week" aria-hidden="true"></i>Schedule</button>
-        <button type="button" data-mobile-destination="requests" hidden><i class="fas fa-clipboard-check" aria-hidden="true"></i>Requests</button>
+        <button type="button" data-mobile-destination="requests" aria-label="Requests" hidden><span class="mobile-request-icon" aria-hidden="true"><i class="fas fa-clipboard-check"></i><span class="request-unread-dot" id="mobileRequestsDot" hidden></span></span>Requests</button>
         <button type="button" data-mobile-destination="employees" aria-label="Employees and users" hidden><i class="fas fa-users" aria-hidden="true"></i>Staff</button>
         <button type="button" data-mobile-destination="management" hidden><i class="fas fa-sliders-h" aria-hidden="true"></i>Manage</button>
         <button type="button" data-mobile-destination="preferences" hidden><i class="fas fa-clock" aria-hidden="true"></i>My prefs</button>
@@ -1353,9 +1357,9 @@ td.shift-cell.to-pending { background:#fff7cf; }
     <div class="panel-card" id="managerTimeoffPanel" data-mobile-screen="requests" style="display:none;margin-top:22px;">
         <div class="panel-header">
             <div class="timeoff-tabs" role="tablist">
-                <button type="button" class="timeoff-tab active" id="timeoffPendingTab" role="tab" aria-selected="true" aria-controls="timeoffRequestsList"><i class="fas fa-clock"></i> Time-off requests <span class="count-badge" id="timeoffCountBadge">0 pending</span></button>
+                <button type="button" class="timeoff-tab active" id="timeoffPendingTab" role="tab" aria-selected="true" aria-controls="timeoffRequestsList"><i class="fas fa-clock"></i> Time-off requests <span class="count-badge" id="timeoffCountBadge">0 pending</span><span class="request-unread-dot" id="timeoffRequestsDot" aria-hidden="true" hidden></span></button>
                 <button type="button" class="timeoff-tab" id="approvedTimeoffBtn" role="tab" aria-selected="false" aria-controls="approvedRequestsPanel"><i class="fas fa-check-circle"></i> Approved requests</button>
-                <button type="button" class="timeoff-tab" id="scheduleRequestsTab" role="tab" aria-selected="false" aria-controls="scheduleRequestsCard"><i class="fas fa-calendar-check"></i> Scheduling requests</button>
+                <button type="button" class="timeoff-tab" id="scheduleRequestsTab" role="tab" aria-selected="false" aria-controls="scheduleRequestsCard"><i class="fas fa-calendar-check"></i> Scheduling requests<span class="request-unread-dot" id="schedulingRequestsDot" aria-hidden="true" hidden></span></button>
             </div>
         </div>
         <div id="timeoffRequestsList" role="tabpanel" aria-labelledby="timeoffPendingTab"><div class="empty-state"><i class="fas fa-check-circle"></i> No pending requests</div></div>
@@ -2212,6 +2216,8 @@ const WEEKDAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Frida
 let currentUnavail = { recurring: [], one_off: [], notes: '' };
 let myUnavailability = null;
 let myUnavailabilityPending = false, scheduleChangeRequests = [];
+let timeoffLoadSequence = 0, scheduleChangeLoadSequence = 0;
+let mobileRequestState = null;
 let activeRequestTab = 'pending';
 let allUnavailability = {};      // { userId: { recurring:[], one_off:[], notes } }
 
@@ -2890,6 +2896,13 @@ async function handleAuthChange(event, session) {
         pendingInvites = [];
         $('pendingInvitesList').textContent = '';
         scheduleChangeRequests = [];
+        timeoffLoadSequence++;
+        scheduleChangeLoadSequence++;
+        mobileRequestState = null;
+        $('mobileRequestsDot').hidden = true;
+        $('timeoffRequestsDot').hidden = true;
+        $('schedulingRequestsDot').hidden = true;
+        $('mobileAppNav').querySelector('[data-mobile-destination="requests"]').setAttribute('aria-label', 'Requests');
         myUnavailability = null;
         myUnavailabilityPending = false;
         allUnavailability = {};
@@ -4064,14 +4077,21 @@ async function deleteAnnouncement(id) {
 async function loadTimeoff() {
     const user = currentUser;
     if (!user) return false;
-    let query = sb.from('timeoff').select('*, profiles(name)');
-    if (user.companyId) query = query.eq('company_id', user.companyId);
-    const { data, error } = isManagerOrAssistant() ? await query : await query.eq('user_id', user.id);
-    if (currentUser !== user) return false;
-    if (error) {
+    const sequence = ++timeoffLoadSequence;
+    let data;
+    try {
+        const manager = isManagerOrAssistant();
+        data = await autoScheduleRows(() => {
+            let query = sb.from('timeoff').select('*, profiles(name)').order('id');
+            if (user.companyId) query = query.eq('company_id', user.companyId);
+            return manager ? query : query.eq('user_id', user.id);
+        });
+    } catch (error) {
+        if (currentUser !== user || sequence !== timeoffLoadSequence) return false;
         showToast('Could not load time-off requests: ' + error.message, 'denied');
         return false;
     }
+    if (currentUser !== user || sequence !== timeoffLoadSequence) return false;
     timeoffRequests = (data || []).map(r => ({
         id: r.id, empId: r.user_id, empName: r.profiles?.name || '',
         start: parseYmd(r.start_date), end: parseYmd(r.end_date),
@@ -4080,6 +4100,7 @@ async function loadTimeoff() {
         requestedAt: new Date(r.created_at)
     }));
     renderMyTimeoffRequests();
+    return true;
 }
 
 /* ---------------- UNAVAILABILITY LOADERS ---------------- */
@@ -4374,6 +4395,132 @@ function refreshShiftEditorHoursWarning() {
 }
 
 /* ---------------- ROLE UI ---------------- */
+function getMobileRequestState() {
+    if (!currentUser?.id || !currentUser.companyId) return null;
+    const key = `arveit-viewed-requests-v1:${encodeURIComponent(currentUser.companyId)}:${encodeURIComponent(currentUser.id)}`;
+    if (mobileRequestState?.key === key) return mobileRequestState;
+    let seen = { pending: [], scheduling: [] };
+    try {
+        const saved = localStorage.getItem(key);
+        if (saved) {
+            const value = JSON.parse(saved);
+            if (!Array.isArray(value.pending) || !Array.isArray(value.scheduling) ||
+                !value.pending.every(id => typeof id === 'string') || !value.scheduling.every(id => typeof id === 'string')) {
+                throw new Error('Invalid saved request state');
+            }
+            seen = value;
+        }
+    } catch (error) {
+        console.error('Could not read viewed request state:', error);
+        showToast('Could not read viewed requests on this device. Requests may appear new again.', 'warning');
+    }
+    mobileRequestState = { key, seen, ids: { pending: null, scheduling: null }, revision: { pending: 0, scheduling: 0 }, checking: false,
+        loading: { pending: false, scheduling: false }, pollError: false, storageError: false };
+    return mobileRequestState;
+}
+function updateMobileRequestDots() {
+    const state = getMobileRequestState();
+    const unread = type => !!state?.ids[type]?.some(id => !state.seen[type].includes(id));
+    const pending = !!isManagerOrAssistant() && isFeatureEnabled('time_off_requests') && unread('pending');
+    const scheduling = !!isManager() && unread('scheduling');
+    $('mobileRequestsDot').hidden = !(pending || scheduling);
+    $('timeoffRequestsDot').hidden = !pending;
+    $('schedulingRequestsDot').hidden = !scheduling;
+    $('mobileAppNav').querySelector('[data-mobile-destination="requests"]')
+        .setAttribute('aria-label', pending || scheduling ? 'Requests, new requests' : 'Requests');
+    for (const [id, hasUnread, label] of [
+        ['timeoffPendingTab', pending, 'Time-off requests'],
+        ['scheduleRequestsTab', scheduling, 'Scheduling requests']
+    ]) {
+        if (hasUnread) $(id).setAttribute('aria-label', label + ', new requests');
+        else $(id).removeAttribute('aria-label');
+    }
+}
+function requestTabIsVisible(type) {
+    if (document.visibilityState !== 'visible' || activeRequestTab !== type || !isManagerOrAssistant()) return false;
+    if (type === 'scheduling' && !isManager()) return false;
+    const panel = $(type === 'pending' ? 'timeoffRequestsList' : 'scheduleRequestsCard');
+    if (!panel.getClientRects().length) return false;
+    const tab = $(type === 'pending' ? 'timeoffPendingTab' : 'scheduleRequestsTab');
+    return [panel, tab].some(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight &&
+            rect.right > 0 && rect.left < window.innerWidth;
+    });
+}
+function markMobileRequestsSeen(type, ids, state) {
+    if (mobileRequestState !== state || !requestTabIsVisible(type)) return;
+    state.seen[type] = [...new Set(ids.map(String))];
+    state.ids[type] = state.seen[type];
+    state.revision[type]++;
+    try {
+        localStorage.setItem(state.key, JSON.stringify(state.seen));
+        state.storageError = false;
+    } catch (error) {
+        console.error('Could not save viewed request state:', error);
+        if (!state.storageError) showToast('Could not remember viewed requests on this device.', 'warning');
+        state.storageError = true;
+    }
+    updateMobileRequestDots();
+}
+async function refreshViewedRequestTab(type) {
+    if (!['pending', 'scheduling'].includes(type) || !requestTabIsVisible(type)) return;
+    const state = getMobileRequestState(), user = currentUser;
+    if (!state || state.loading[type]) return;
+    state.loading[type] = true;
+    try {
+        if (type === 'pending') {
+            if (!await loadTimeoff() || currentUser !== user || mobileRequestState !== state) return;
+            renderTimeoffRequestsPanel();
+            markMobileRequestsSeen(type, timeoffRequests.filter(request => request.status === 'pending').map(request => request.id), state);
+        } else {
+            if (!await loadScheduleChangeRequests() || currentUser !== user || mobileRequestState !== state) return;
+            markMobileRequestsSeen(type, scheduleChangeRequests.map(request => request.id), state);
+        }
+    } catch (error) {
+        console.error('Could not refresh viewed requests:', error);
+        if (currentUser === user) showToast('Could not refresh requests: ' + error.message, 'denied');
+    } finally {
+        state.loading[type] = false;
+    }
+}
+async function refreshMobileRequestIndicators() {
+    if (!isManagerOrAssistant() || !currentUser?.companyId || document.visibilityState !== 'visible') return;
+    const state = getMobileRequestState(), user = currentUser;
+    if (!state || state.checking) return;
+    state.checking = true;
+    try {
+        const revision = { ...state.revision };
+        const checks = [];
+        if (isFeatureEnabled('time_off_requests')) checks.push(['pending', autoScheduleRows(() =>
+            sb.from('timeoff').select('id').eq('company_id', user.companyId).eq('status', 'pending').order('id'))]);
+        if (isManager()) checks.push(['scheduling', autoScheduleRows(() =>
+            sb.from('schedule_change_requests').select('id').eq('company_id', user.companyId).order('id'))]);
+        const results = await Promise.allSettled(checks.map(([, promise]) => promise));
+        if (currentUser !== user || mobileRequestState !== state || !isManagerOrAssistant()) return;
+        const failures = [];
+        results.forEach((result, index) => {
+            const type = checks[index][0];
+            if (result.status === 'fulfilled' && revision[type] === state.revision[type]) state.ids[type] = result.value.map(row => String(row.id));
+            else if (result.status === 'rejected') failures.push(result.reason);
+        });
+        if (failures.length) {
+            if (!state.pollError) {
+                console.error('Could not check new requests:', failures);
+                showToast('Could not check for new requests. Try again when connected.', 'warning');
+            }
+            state.pollError = true;
+        } else state.pollError = false;
+        updateMobileRequestDots();
+        for (const type of ['pending', 'scheduling']) {
+            if (state.ids[type]?.some(id => !state.seen[type].includes(id)) && requestTabIsVisible(type)) {
+                await refreshViewedRequestTab(type);
+            }
+        }
+    } finally {
+        state.checking = false;
+    }
+}
 function updateMobileAppNav() {
     const manager = isManagerOrAssistant(), online = !!currentUser && !offlineScheduleMode;
     const available = {
@@ -4411,6 +4558,7 @@ function navigateMobileApp(destination) {
     }
     updateMobileAppNav();
     window.scrollTo({ top: 0, behavior: 'auto' });
+    if (destination === 'requests') refreshViewedRequestTab(activeRequestTab);
 }
 function setManagerTab(tab) {
     const canManage = isManagerOrAssistant();
@@ -7413,12 +7561,17 @@ async function loadApprovedSchedulingRequests() {
     }
 }
 async function loadScheduleChangeRequests() {
-    if (!isManager()) return;
-    const user = currentUser;
-    const { data, error } = await sb.from('schedule_change_requests')
-        .select('id,user_id,request_type,payload,updated_at').eq('company_id', user.companyId).order('updated_at');
-    if (currentUser !== user) return;
-    if (error) { $('scheduleRequestsList').textContent = 'Could not load requests: ' + error.message; return; }
+    if (!isManager()) return false;
+    const user = currentUser, sequence = ++scheduleChangeLoadSequence;
+    let data;
+    try {
+        data = await autoScheduleRows(() => sb.from('schedule_change_requests')
+            .select('id,user_id,request_type,payload,updated_at').eq('company_id', user.companyId).order('updated_at').order('id'));
+    } catch (error) {
+        if (currentUser === user && sequence === scheduleChangeLoadSequence) $('scheduleRequestsList').textContent = 'Could not load requests: ' + error.message;
+        return false;
+    }
+    if (currentUser !== user || sequence !== scheduleChangeLoadSequence || !isManager()) return false;
     scheduleChangeRequests = data;
     const selector = $('schedulePreferencesEmployee'), selected = selector.value;
     selector.innerHTML = '<option value="">Choose an employee</option>' +
@@ -7437,6 +7590,7 @@ async function loadScheduleChangeRequests() {
             <button type="button" class="btn-small btn-outline" data-reject-request="${esc(request.id)}">Reject</button>
         </div>`;
     }).join('') : '<p>No pending scheduling requests.</p>';
+    return true;
 }
 async function decideScheduleRequest(request, approve, hours = null, preferredTimes = null) {
     const user = currentUser;
@@ -8586,6 +8740,7 @@ async function initApp() {
     rebuildTimeoffMaps();
     applyRoleUI();
     if (isManager() && activeRequestTab === 'scheduling') await loadScheduleChangeRequests();
+    refreshMobileRequestIndicators();
     try { await loadStaffingMinimums(); } catch (e) { console.warn('loadStaffingMinimums failed', e); }
     try { await loadDailySectionDefinitions(); } catch (e) { console.warn('loadDailySectionDefinitions failed', e); }
     try { await preloadDailyServerForMonth(currentYear, currentMonth); } catch (e) { console.warn('preloadDailyServerForMonth failed', e); }
@@ -8728,8 +8883,8 @@ $('closeEmployeeNotesBtn').addEventListener('click', closeEmployeeNotesPopup);
 $('saveEmployeeNoteBtn').addEventListener('click', saveEmployeeNote);
 $('closeTimeoffListBtn').addEventListener('click', closeTimeoffListPopup);
 $('approvedTimeoffBtn').addEventListener('click', () => { showTimeoffTab('approved'); loadApprovedSchedulingRequests(); });
-$('timeoffPendingTab').addEventListener('click', () => showTimeoffTab('pending'));
-$('scheduleRequestsTab').addEventListener('click', () => { showTimeoffTab('scheduling'); loadScheduleChangeRequests(); });
+$('timeoffPendingTab').addEventListener('click', () => { showTimeoffTab('pending'); refreshViewedRequestTab('pending'); });
+$('scheduleRequestsTab').addEventListener('click', () => { showTimeoffTab('scheduling'); refreshViewedRequestTab('scheduling'); });
 $('timeoffWarnBackBtn').addEventListener('click', closeTimeoffWarn);
 $('timeoffWarnScheduleBtn').addEventListener('click', () => {
     const p = pendingTimeoffWarn;
@@ -8847,6 +9002,16 @@ $('popupOverlay').addEventListener('click', () => {
     $('popupOverlay').classList.remove('active');
 });
 
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refreshMobileRequestIndicators();
+});
+window.addEventListener('storage', event => {
+    if (mobileRequestState && (event.key === null || event.key === mobileRequestState.key)) {
+        mobileRequestState = null;
+        refreshMobileRequestIndicators();
+    }
+});
+setInterval(refreshMobileRequestIndicators, 15000);
 setInterval(() => {
     const now = new Date();
     const freshToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
