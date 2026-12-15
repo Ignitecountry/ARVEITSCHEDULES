@@ -315,6 +315,7 @@ td.shift-cell.unavail-conflict-hover {
 .role-toggles input[type="checkbox"] { accent-color:#2a6b55; cursor:pointer; width:14px; height:14px; flex-shrink:0; }
 .role-person { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
 .role-person .role-name { font-weight:600; color:#1e3f34; font-size:.85rem; }
+.role-pending-badge { display:inline-block; width:fit-content; padding:2px 8px; border-radius:30px; background:#fdf6e3; color:#805b11; font-size:.7rem; font-weight:700; }
 .role-person .role-job { font-weight:400; color:#6b7f78; font-size:.7rem; text-transform:uppercase; letter-spacing:.3px; }
 .role-person .role-phone-input { margin-top:4px; padding:4px 8px; border:1px solid #d0dfd7; border-radius:8px; font-size:.72rem; background:white; color:#1e2b2f; max-width:220px; }
 .role-person .role-phone-input:focus { outline:2px solid #a8c9b9; border-color:transparent; }
@@ -1126,6 +1127,19 @@ td.shift-cell.to-pending { background:#fff7cf; }
     <div class="today-shift-info" id="tomorrowShiftInfo"><div class="no-shift">No shift tomorrow</div></div>
 </div>
 
+    <details class="panel-card" id="desiredHoursPanel" style="margin-bottom:16px;">
+        <summary>My scheduling preferences</summary>
+        <p style="font-size:.8rem;margin:8px 0;">These are preferences, not guarantees: you may still be scheduled outside them. A shift matches a preferred day when it fits entirely between the times entered. Leave hours or days blank if you have no preference. For an overnight preference, enter an end time earlier than the start.</p>
+        <form id="desiredHoursForm" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
+            <label for="desiredHoursInput">Hours per week
+                <input id="desiredHoursInput" type="number" min="0" max="168" step="0.5" style="display:block;width:120px;">
+            </label>
+            <div id="preferredTimesInputs" style="flex-basis:100%;display:flex;gap:8px;flex-wrap:wrap;"></div>
+            <button type="submit" class="btn-small">Save preferences</button>
+        </form>
+        <p id="desiredHoursStatus" role="status" style="font-size:.8rem;margin-top:8px;"></p>
+    </details>
+
     <!-- ===== TIME-OFF / UNAVAILABILITY BAR (all roles) ===== -->
     <div class="employee-timeoff-bar hidden" id="employeeTimeoffBar">
         <div class="info"><strong>Need time off or have a schedule preference?</strong> Request days off, or set the hours you're unavailable.</div>
@@ -1260,12 +1274,14 @@ td.shift-cell.to-pending { background:#fff7cf; }
 
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
+            <button class="btn-small btn-outline" id="autoFillScheduleBtn" type="button">Auto-fill draft</button>
             <button class="btn-small btn-approve" id="saveSharedDraftBtn" type="button"><i class="fas fa-save"></i> Save draft</button>
             <button class="btn-small btn-approve" id="approveDraftBtn" type="button"><i class="fas fa-check-circle"></i> Publish schedule</button>
             <button class="btn-small btn-outline" id="deleteSharedDraftBtn" type="button">Delete shared draft</button>
             <span id="employeeLockNote" style="font-size:.75rem;color:#b3862d;display:none;"><i class="fas fa-lock"></i> Managers only</span>
             <span style="font-size:.7rem;color:#7c9188;margin-left:auto;"><i class="fas fa-info-circle"></i> Click or Enter to edit · drag to move · Alt+drag to duplicate · arrows navigate, Delete removes, 1–7 jump to day</span>
         </div>
+        <div id="autoFillResult" role="status" aria-live="polite" style="font-size:.8rem;margin-top:8px;"></div>
     </div>
     <div class="panel-card" id="managerTimeoffPanel" style="display:none;margin-top:22px;">
         <div class="panel-header">
@@ -1359,6 +1375,11 @@ td.shift-cell.to-pending { background:#fff7cf; }
     </div>
             <p style="font-size:0.8rem; color:#5b746a; margin-bottom:10px;">Choose which schedule groups each employee can work in.</p>
             <div id="employeeRolesList"></div>
+            <div class="panel-header" style="margin-top:16px;">
+                <h3>Pending invitations</h3>
+                <button class="btn-small btn-outline" id="refreshPendingInvitesBtn" type="button">Refresh</button>
+            </div>
+            <div id="pendingInvitesList" aria-live="polite"></div>
         </div>
     </div>
     </div>
@@ -1769,6 +1790,10 @@ td.shift-cell.to-pending { background:#fff7cf; }
     <input id="employeeInfoEmail" type="email" maxlength="254" autocomplete="off">
     <label for="employeeInfoPhone">Phone</label>
     <input id="employeeInfoPhone" type="tel" maxlength="30" autocomplete="off">
+    <label for="employeeHireDate">Hire date (used for scheduling seniority)</label>
+    <input id="employeeHireDate" type="date">
+    <button class="btn-small btn-outline" id="saveEmployeeHireDateBtn" type="button" disabled>Save hire date</button>
+    <p id="employeeHireDateStatus" role="status" style="font-size:.8rem;margin:6px 0;"></p>
     <div class="popup-actions">
         <button class="btn-small btn-outline" id="cancelEmployeeInfoBtn">Cancel</button>
         <button class="btn-small" id="saveEmployeeInfoBtn"><i class="fas fa-check"></i> Save</button>
@@ -2030,6 +2055,7 @@ function positionOptionsForTypes(types) {
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], announcements = [], announcementsChannel = null, todayShift = null, tomorrowShift = null;
+let pendingInvites = [], pendingInviteRequest = 0;
 let activeManagerTab = 'schedule';
 const BROADCAST_COOLDOWN_MS = 60 * 1000;
 let broadcastInProgress = false;
@@ -2325,6 +2351,71 @@ function isManagerOrAssistant() { return !offlineScheduleMode && currentUser && 
 function isManager() { return !offlineScheduleMode && currentUser && currentUser.role === 'manager'; }
 const loginMsg = t => { $('loginMsg').innerText = t || ''; };
 
+$('preferredTimesInputs').innerHTML = [1,2,3,4,5,6,0].map(day => `
+    <div><strong>${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][day]}</strong>
+        <label>From <input type="time" data-preferred-start="${day}"></label>
+        <label>To <input type="time" data-preferred-end="${day}"></label>
+    </div>`).join('');
+let preferencesRequest = 0;
+$('desiredHoursPanel').addEventListener('toggle', async () => {
+    const request = ++preferencesRequest;
+    if (!$('desiredHoursPanel').open || !currentUser) return;
+    if (offlineScheduleMode) { $('desiredHoursStatus').textContent = 'Reconnect to load preferences.'; return; }
+    const user = currentUser, form = $('desiredHoursForm');
+    form.querySelectorAll('input,button').forEach(element => { element.disabled = true; });
+    $('desiredHoursStatus').textContent = 'Loading…';
+    try {
+        const { data, error } = await sb.rpc('my_schedule_preferences');
+        if (error) throw new Error(error.message);
+        if (!data || !Array.isArray(data.preferredTimes)) throw new Error('Invalid preferences response');
+        if (currentUser !== user || request !== preferencesRequest) return;
+        $('desiredHoursInput').value = data.desiredHours == null ? '' : String(data.desiredHours);
+        form.querySelectorAll('[data-preferred-start], [data-preferred-end]').forEach(element => { element.value = ''; });
+        data.preferredTimes.forEach(item => {
+            const start = form.querySelector(`[data-preferred-start="${Number(item.weekday)}"]`);
+            const end = form.querySelector(`[data-preferred-end="${Number(item.weekday)}"]`);
+            if (!start || !end || !autoShiftMinutes(new Date(), item.start, item.end)) throw new Error('Invalid preferred times');
+            start.value = item.start; end.value = item.end;
+        });
+        $('desiredHoursStatus').textContent = '';
+        form.querySelectorAll('input,button').forEach(element => { element.disabled = false; });
+    } catch (error) {
+        if (currentUser === user && request === preferencesRequest) {
+            $('desiredHoursStatus').textContent = 'Could not load preferences: ' + error.message + '. Close and reopen to retry.';
+        }
+    }
+});
+$('desiredHoursForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!currentUser || offlineScheduleMode) return showToast('Reconnect to save desired hours', 'warning');
+    const raw = $('desiredHoursInput').value;
+    const hours = raw === '' ? null : Number(raw);
+    if (hours !== null && (!Number.isFinite(hours) || hours < 0 || hours > 168)) {
+        return showToast('Enter hours between 0 and 168', 'warning');
+    }
+    const preferredTimes = [];
+    for (const weekday of [1,2,3,4,5,6,0]) {
+        const start = document.querySelector(`[data-preferred-start="${weekday}"]`).value;
+        const end = document.querySelector(`[data-preferred-end="${weekday}"]`).value;
+        if (!start && !end) continue;
+        if (!start || !end || start === end) return showToast('Enter both different times for each preferred day', 'warning');
+        preferredTimes.push({ weekday, start, end });
+    }
+    const user = currentUser, form = event.currentTarget, request = preferencesRequest;
+    form.querySelectorAll('input,button').forEach(element => { element.disabled = true; });
+    try {
+        const { error } = await sb.rpc('set_my_schedule_preferences', { p_hours: hours, p_preferred_times: preferredTimes });
+        if (error) throw new Error(error.message);
+        if (currentUser === user) $('desiredHoursStatus').textContent = 'Scheduling preferences saved.';
+    } catch (error) {
+        if (currentUser === user) $('desiredHoursStatus').textContent = 'Could not save preferences: ' + error.message;
+    } finally {
+        if (currentUser === user && preferencesRequest === request) {
+            form.querySelectorAll('input,button').forEach(element => { element.disabled = false; });
+        }
+    }
+});
+
 function calcHours(start, end) {
     if (!start || !end) return { raw: 0, hours: 0, lunch: false, invalid: true };
     const [sh, sm] = start.split(':').map(Number);
@@ -2580,8 +2671,22 @@ async function handleAuthChange(event, session) {
         }
         pendingWeeks.clear();
         sharedDraftWeeks.clear();
+        pendingInviteRequest++;
+        pendingInvites = [];
+        $('pendingInvitesList').textContent = '';
         clearOfflineScheduleMode();
         currentUser = null;
+        preferencesRequest++;
+        $('desiredHoursPanel').open = false;
+        $('desiredHoursForm').reset();
+        $('desiredHoursStatus').textContent = '';
+        $('autoFillResult').textContent = '';
+        editingEmployeeInfoId = null;
+        hireDateRequest++;
+        if ($('editEmployeeInfoPopup').classList.contains('active')) {
+            $('editEmployeeInfoPopup').classList.remove('active');
+            $('popupOverlay').classList.remove('active');
+        }
         todayShift = null;
         tomorrowShift = null;
         companyFeatures = {};
@@ -2750,8 +2855,9 @@ $('savePwBtn').addEventListener('click', async () => {
     if (!session) return loginMsg('Session expired. Please enter your invite code again.');
     const { error } = await sb.auth.updateUser({ password: a });
     if (error) return loginMsg(error.message);
+    const { error: inviteError } = await sb.rpc('complete_my_invite');
+    if (inviteError) return loginMsg('Password saved, but account setup could not be completed. Please try again: ' + inviteError.message);
     forcePasswordSet = false;
-    await sb.rpc('complete_my_invite');
     history.replaceState(null, '', location.pathname);
     loginMsg('');
     const { data: fresh } = await sb.auth.getSession();
@@ -2771,9 +2877,11 @@ $('logoutBtn').addEventListener('click', () => sb.auth.signOut());
 
 /* ---------------- DATA LOADERS ---------------- */
 async function loadEmployees() {
+    const user = currentUser;
     let q = sb.from('profiles').select('*').eq('active', true).eq('invite_pending', false).order('name');
     if (currentUser?.companyId) q = q.eq('company_id', currentUser.companyId);
     const { data, error } = await q;
+    if (currentUser !== user) return false;
     if (error) {
         if (isNetworkUnavailable(error)) {
             if (restoreOfflineSchedule(currentUser?.id, weekStartDate, true)) {
@@ -2803,6 +2911,40 @@ async function loadEmployees() {
     const ownProfile = employees.find(emp => emp.id === currentUser?.id);
     if (ownProfile) currentUser.types = [...ownProfile.types];
     return true;
+}
+async function loadPendingInvites() {
+    if (!isManagerOrAssistant() || !currentUser?.companyId) return;
+    const user = currentUser;
+    const request = ++pendingInviteRequest;
+    const { data, error } = await sb.from('profiles')
+        .select('id, name, email, job')
+        .eq('company_id', user.companyId)
+        .eq('active', true)
+        .eq('invite_pending', true)
+        .order('name');
+    if (request !== pendingInviteRequest || currentUser !== user) return;
+    if (error || !Array.isArray(data)) {
+        $('pendingInvitesList').innerHTML = `<div class="empty-state">Could not load pending invitations: ${esc(error?.message || 'Invalid response')}</div>`;
+        return;
+    }
+    const removed = pendingInvites.some(invite => !data.some(item => item.id === invite.id));
+    pendingInvites = data;
+    $('pendingInvitesList').innerHTML = pendingInvites.length
+        ? pendingInvites.map(invite => `<div class="role-row">
+            <div class="role-person">
+                <span class="role-name">${esc(invite.name || invite.email || 'Unknown')}</span>
+                ${invite.job ? `<span class="role-job">${esc(invite.job)}</span>` : ''}
+                ${invite.email ? `<span class="role-email">${esc(invite.email)}</span>` : ''}
+                <span class="role-pending-badge">Pending invitation</span>
+            </div>
+        </div>`).join('')
+        : '<div class="empty-state">No pending invitations</div>';
+    if (removed) {
+        if (!await loadEmployees() || currentUser !== user) return;
+        if (!await loadWeekShifts() || currentUser !== user) return;
+        renderEmployeeRolesPanel();
+        renderSchedule();
+    }
 }
 async function loadWeekShifts() {
     if (offlineScheduleMode) {
@@ -6098,6 +6240,253 @@ async function copyToNextWeek() {
     persistPendingScheduleDrafts();
     renderSchedule(); showToast('Schedule copied to next week as pending. Approve to publish.');
 }
+
+async function autoScheduleRows(query) {
+    const rows = [];
+    for (let offset = 0; offset < 100000; offset += 1000) {
+        const { data, error } = await query().range(offset, offset + 999);
+        if (error) throw new Error(error.message);
+        if (!Array.isArray(data)) throw new Error('Invalid scheduling data');
+        rows.push(...data);
+        if (data.length < 1000) return rows;
+    }
+    throw new Error('Too much scheduling data to load safely');
+}
+function autoShiftMinutes(date, start, end) {
+    const valid = value => /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/.test(String(value || ''));
+    if (!valid(start) || !valid(end) || start.slice(0, 5) === end.slice(0, 5)) return null;
+    const [y, m, d] = ymd(date).split('-').map(Number);
+    const minute = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+    const day = Date.UTC(y, m - 1, d) / 60000;
+    const from = day + minute(start), until = day + minute(end);
+    return { from, until: until <= from ? until + 1440 : until };
+}
+function autoUnavailabilityConflict(info, date, interval) {
+    if (!info) return false;
+    for (let offset = -1; offset <= 1; offset++) {
+        const day = addDays(date, offset);
+        const ranges = [
+            ...(info.recurring || []).filter(item => Number(item.weekday) === day.getDay()),
+            ...(info.one_off || []).filter(item => item.date === ymd(day))
+        ];
+        if (ranges.some(item => {
+            const unavailable = autoShiftMinutes(day, item.start, item.end);
+            return !unavailable || (interval.from < unavailable.until && unavailable.from < interval.until);
+        })) return true;
+    }
+    return false;
+}
+function autoShiftKind(date, start, end) {
+    const nextDay = end.slice(0, 5) < start.slice(0, 5);
+    return {
+        weekend: [0, 6].includes(date.getDay()) || (nextDay && end.slice(0, 5) !== '00:00' && [0, 6].includes(addDays(date, 1).getDay())),
+        afternoon: start.slice(0, 5) >= '12:00'
+    };
+}
+function buildAutoSchedule({ date, people, history, sourceWeek, availability, timeoff, boundary }) {
+    const shifts = Object.fromEntries(people.map(person => [person.id, structuredClone(person.shifts)]));
+    const stats = Object.fromEntries(people.map(person => [person.id, { weekend: 0, afternoon: 0 }]));
+    history.forEach(row => {
+        if (!stats[row.user_id] || !row.shift_date || !row.start_time || !row.end_time) return;
+        const kind = autoShiftKind(parseYmd(row.shift_date), row.start_time, row.end_time);
+        if (kind.weekend) stats[row.user_id].weekend++;
+        if (kind.afternoon) stats[row.user_id].afternoon++;
+    });
+    const slots = history.filter(row => row.shift_date >= ymd(sourceWeek) && row.shift_date <= ymd(addDays(sourceWeek, 6)))
+        .map(row => ({
+            day: Math.round((parseYmd(row.shift_date) - sourceWeek) / 864e5),
+            start: String(row.start_time || '').slice(0, 5), end: String(row.end_time || '').slice(0, 5),
+            position: canonicalPosition(row.position || '')
+        }));
+    const signature = slot => `${slot.day}|${slot.start.slice(0, 5)}|${slot.end.slice(0, 5)}|${slot.position}`;
+    const existing = new Map();
+    people.forEach(person => person.shifts.forEach((day, dayIndex) => day.forEach(shift => {
+        const slot = { day: dayIndex, ...shift, position: canonicalPosition(shift.position || '') };
+        const key = signature(slot);
+        existing.set(key, (existing.get(key) || 0) + 1);
+        const kind = autoShiftKind(addDays(date, dayIndex), slot.start, slot.end);
+        if (kind.weekend) stats[person.id].weekend++;
+        if (kind.afternoon) stats[person.id].afternoon++;
+    })));
+    const remaining = slots.filter(slot => {
+        const key = signature(slot), count = existing.get(key) || 0;
+        if (!count) return true;
+        existing.set(key, count - 1);
+        return false;
+    });
+    const ranked = [...people].sort((a, b) => a.id.localeCompare(b.id));
+    const rotation = ranked.length ? Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 604800000) % ranked.length : 0;
+    const order = new Map(ranked.map((person, i) => [person.id, (i - rotation + ranked.length) % ranked.length]));
+    const total = person => shifts[person.id].flat().reduce((sum, shift) => sum + Number(shift.hours || 0), 0);
+    const candidates = slot => {
+        const day = addDays(date, slot.day), interval = autoShiftMinutes(day, slot.start, slot.end);
+        const role = findScheduleRole(slot.position), calculated = calcHours(slot.start, slot.end);
+        if (slot.day < 0 || slot.day > 6 || !interval || !role?.active || calculated.invalid) return [];
+        return people.filter(person => {
+            if (!person.types.includes(role.group)) return false;
+            if (Math.round((total(person) + calculated.hours) * 10) > getWeeklyHoursLimit(person) * 10) return false;
+            if (autoUnavailabilityConflict(availability[person.id], day, interval)) return false;
+            const endsNextDay = slot.end < slot.start && slot.end !== '00:00';
+            if (timeoff.some(item => item.user_id === person.id &&
+                item.start_date <= ymd(addDays(day, endsNextDay ? 1 : 0)) &&
+                item.end_date >= ymd(day))) return false;
+            const current = shifts[person.id].flatMap((dayShifts, index) => dayShifts.map(shift => ({
+                date: addDays(date, index), start: shift.start, end: shift.end
+            }))).concat(boundary.filter(shift => shift.user_id === person.id).map(shift => ({
+                date: parseYmd(shift.shift_date), start: shift.start_time, end: shift.end_time
+            })));
+            return !current.some(shift => {
+                const other = autoShiftMinutes(shift.date, shift.start, shift.end);
+                return !other || (interval.from < other.until && other.from < interval.until);
+            });
+        });
+    };
+    const unfilled = [];
+    let added = 0;
+    while (remaining.length) {
+        const options = remaining.map((slot, index) => ({ slot, index, available: candidates(slot) }));
+        options.sort((a, b) => a.available.length - b.available.length || a.slot.day - b.slot.day || a.slot.start.localeCompare(b.slot.start));
+        const { slot, index, available } = options[0];
+        remaining.splice(index, 1);
+        if (!available.length) { unfilled.push(slot); continue; }
+        const day = addDays(date, slot.day), kind = autoShiftKind(day, slot.start, slot.end);
+        available.sort((a, b) => {
+            const preference = person => {
+                if (!person.preferredTimes.length) return 1;
+                const shift = autoShiftMinutes(day, slot.start, slot.end);
+                return person.preferredTimes.some(item => {
+                    if (Number(item.weekday) !== day.getDay()) return false;
+                    const preferred = autoShiftMinutes(day, item.start, item.end);
+                    return preferred && preferred.from <= shift.from && preferred.until >= shift.until;
+                }) ? 2 : 0;
+            };
+            const needsHours = person => person.desiredHours == null || total(person) < person.desiredHours;
+            const preferenceOrder = preference(b) - preference(a) || Number(needsHours(b)) - Number(needsHours(a));
+            const seniority = String(a.hireDate || '9999-12-31').localeCompare(String(b.hireDate || '9999-12-31'));
+            const fairness = (kind.weekend ? stats[a.id].weekend - stats[b.id].weekend : 0) ||
+                (kind.afternoon ? stats[a.id].afternoon - stats[b.id].afternoon : 0);
+            return preferenceOrder || seniority || fairness || total(a) - total(b) || order.get(a.id) - order.get(b.id);
+        });
+        const person = available[0], calculated = calcHours(slot.start, slot.end);
+        shifts[person.id][slot.day].push({
+            id: null, start: slot.start, end: slot.end, position: slot.position,
+            hours: calculated.hours, rawHours: calculated.raw, lunch: calculated.lunch
+        });
+        if (kind.weekend) stats[person.id].weekend++;
+        if (kind.afternoon) stats[person.id].afternoon++;
+        added++;
+    }
+    return { shifts, added, unfilled, slotCount: slots.length };
+}
+async function autoFillSchedule() {
+    if (!isManagerOrAssistant() || !currentUser?.companyId) return showToast('Reconnect as a manager to auto-fill', 'warning');
+    if (!confirmHiddenScheduleAction('Auto-fill')) return;
+    const user = currentUser, date = new Date(weekStartDate), key = weekKey(date);
+    const snapshot = JSON.stringify(employees.map(person => [person.id, Array.from({ length: 7 }, (_, day) => getEffectiveShifts(person, day))]));
+    const draftSnapshot = JSON.stringify(pendingWeeks.get(key)?.shifts || null);
+    const settings = JSON.stringify(scheduleRoleSettings);
+    const button = $('autoFillScheduleBtn'), output = $('autoFillResult');
+    let applied = false;
+    button.disabled = true;
+    output.textContent = 'Loading published schedules and employee availability…';
+    try {
+        const latest = await sb.from('shifts').select('shift_date').eq('company_id', user.companyId)
+            .lt('shift_date', ymd(date)).order('shift_date', { ascending: false }).limit(1).maybeSingle();
+        if (latest.error) throw new Error(latest.error.message);
+        if (!latest.data?.shift_date) throw new Error('No earlier published schedule was found. Create and publish a schedule first.');
+        const sourceWeek = mondayOf(parseYmd(latest.data.shift_date));
+        const [history, availabilityRows, timeoff, preferences, profiles, boundaryRows] = await Promise.all([
+            autoScheduleRows(() => sb.from('shifts').select('user_id,shift_date,start_time,end_time,position')
+                .eq('company_id', user.companyId).gte('shift_date', ymd(addDays(sourceWeek, -56)))
+                .lte('shift_date', ymd(addDays(sourceWeek, 6))).order('shift_date').order('id')),
+            autoScheduleRows(() => sb.from('unavailability').select('user_id,recurring,one_off')
+                .eq('company_id', user.companyId).order('user_id')),
+            autoScheduleRows(() => sb.from('timeoff').select('user_id,start_date,end_date')
+                .eq('company_id', user.companyId).eq('status', 'approved')
+                .lte('start_date', ymd(addDays(date, 7))).gte('end_date', ymd(addDays(date, -1))).order('id')),
+            autoScheduleRows(() => sb.rpc('auto_schedule_preferences', { p_company_id: user.companyId }).order('user_id')),
+            autoScheduleRows(() => sb.from('profiles').select('id,types,type,employment_status')
+                .eq('company_id', user.companyId).eq('active', true).eq('invite_pending', false).order('id')),
+            autoScheduleRows(() => sb.from('shifts').select('user_id,shift_date,start_time,end_time')
+                .eq('company_id', user.companyId).in('shift_date', [ymd(addDays(date, -1)), ymd(addDays(date, 7))]).order('id'))
+        ]);
+        if (currentUser !== user || weekKey(weekStartDate) !== key || !isManagerOrAssistant() ||
+            settings !== JSON.stringify(scheduleRoleSettings) ||
+            draftSnapshot !== JSON.stringify(pendingWeeks.get(key)?.shifts || null) ||
+            snapshot !== JSON.stringify(employees.map(person => [person.id, Array.from({ length: 7 }, (_, day) => getEffectiveShifts(person, day))]))) {
+            throw new Error('The selected week or schedule changed. Please try again.');
+        }
+        if (profiles.length !== employees.length || preferences.length !== employees.length ||
+            employees.some(person => !profiles.some(row => row.id === person.id) || !preferences.some(row => row.user_id === person.id))) {
+            throw new Error('The employee list changed. Reload the page before auto-filling.');
+        }
+        const availability = Object.fromEntries(availabilityRows.map(row => {
+            if ((row.recurring != null && !Array.isArray(row.recurring)) ||
+                (row.one_off != null && !Array.isArray(row.one_off))) throw new Error('Invalid unavailability data. Review employee availability first.');
+            const recurring = row.recurring || [], oneOff = row.one_off || [];
+            if (recurring.some(item => !item || !Number.isInteger(Number(item.weekday)) || Number(item.weekday) < 0 ||
+                Number(item.weekday) > 6 || !autoShiftMinutes(date, item.start, item.end)) ||
+                oneOff.some(item => !item || !/^\d{4}-\d{2}-\d{2}$/.test(item.date || '') ||
+                    !autoShiftMinutes(date, item.start, item.end))) {
+                throw new Error('Invalid unavailability data. Review employee availability first.');
+            }
+            return [row.user_id, { recurring, one_off: oneOff }];
+        }));
+        const people = employees.map(person => {
+            const profile = profiles.find(row => row.id === person.id), preference = preferences.find(row => row.user_id === person.id);
+            const types = Array.isArray(profile.types) && profile.types.length ? profile.types : (profile.type ? [profile.type] : []);
+            if (JSON.stringify([...types].sort()) !== JSON.stringify([...(person.types || [])].sort()) ||
+                (profile.employment_status || 'full_time') !== person.employmentStatus) {
+                throw new Error('Employee roles or employment status changed. Reload the page before auto-filling.');
+            }
+            const desiredHours = preference.desired_weekly_hours == null ? null : Number(preference.desired_weekly_hours);
+            if (desiredHours !== null && (!Number.isFinite(desiredHours) || desiredHours < 0 || desiredHours > 168)) {
+                throw new Error('Invalid desired hours. Ask the employee to update their preference.');
+            }
+            if (!Array.isArray(preference.preferred_times) || preference.preferred_times.some(item =>
+                !item || !Number.isInteger(Number(item.weekday)) || Number(item.weekday) < 0 || Number(item.weekday) > 6 ||
+                !autoShiftMinutes(date, item.start, item.end))) {
+                throw new Error('Invalid preferred times. Ask the employee to update their preference.');
+            }
+            return {
+                id: person.id, types,
+                employmentStatus: profile.employment_status || 'full_time',
+                desiredHours, preferredTimes: preference.preferred_times,
+                hireDate: preference.hire_date,
+                shifts: Array.from({ length: 7 }, (_, day) => structuredClone(getEffectiveShifts(person, day)))
+            };
+        });
+        const boundary = [...boundaryRows];
+        for (const boundaryDate of [addDays(date, -1), addDays(date, 7)]) {
+            const draft = pendingWeeks.get(weekKey(boundaryDate));
+            if (!draft) continue;
+            const index = Math.round((boundaryDate - mondayOf(boundaryDate)) / 864e5);
+            Object.entries(draft.shifts).forEach(([userId, days]) => (days[index] || []).forEach(shift =>
+                boundary.push({ user_id: userId, shift_date: ymd(boundaryDate), start_time: shift.start, end_time: shift.end })
+            ));
+        }
+        const result = buildAutoSchedule({ date, people, history, sourceWeek, availability, timeoff, boundary });
+        if (result.added) {
+            const draft = ensurePendingWeek();
+            Object.assign(draft.shifts, result.shifts);
+            applied = true;
+            persistPendingScheduleDrafts();
+            renderSchedule();
+        }
+        const details = result.unfilled.map(slot =>
+            `${formatDateShort(addDays(date, slot.day))}: ${formatTime(slot.start)}–${formatTime(slot.end)} ${slot.position || '(no role)'}`
+        );
+        output.textContent = `Week of ${formatDateShort(date)}: added ${result.added} shift(s) using the published week of ${formatDateShort(sourceWeek)}. ` +
+            `${result.unfilled.length} shift(s) could not be filled${details.length ? ': ' + details.join('; ') : '.'} ` +
+            'Existing shifts were kept. Missing hire dates are ranked last. Review the draft, staffing and labor rules before saving or publishing.';
+    } catch (error) {
+        output.textContent = (applied ? 'The draft was changed, but could not be fully displayed. Review it before publishing: ' : 'Auto-fill did not run: ') +
+            (error?.message || 'Unknown error');
+    } finally {
+        button.disabled = false;
+    }
+}
+$('autoFillScheduleBtn').addEventListener('click', autoFillSchedule);
 async function goWeek(n) {
     weekStartDate = addDays(weekStartDate, n);
     await loadWeekShifts();
@@ -6426,23 +6815,59 @@ function renderEmployeeRolesPanel() {
         btn.addEventListener('click', () => openEmployeeNotesPopup(btn.dataset.notesUser));
     });
 }
-let editingEmployeeInfoId = null;
-function openEmployeeInfoPopup(empId) {
+let editingEmployeeInfoId = null, hireDateRequest = 0;
+async function openEmployeeInfoPopup(empId) {
     if (!isManager()) return showToast('Only managers can edit employee information', 'denied');
     const emp = employees.find(e => e.id === empId);
     if (!emp) return;
     editingEmployeeInfoId = empId;
+    const request = ++hireDateRequest;
     $('employeeInfoName').value = emp.name || '';
     $('employeeInfoEmail').value = emp.email || '';
     $('employeeInfoPhone').value = emp.phone || '';
+    $('employeeHireDate').value = '';
+    $('employeeHireDate').disabled = true;
+    $('saveEmployeeHireDateBtn').disabled = true;
+    $('employeeHireDateStatus').textContent = 'Loading hire date…';
     $('popupOverlay').classList.add('active');
     $('editEmployeeInfoPopup').classList.add('active');
+    const user = currentUser;
+    try {
+        const { data, error } = await sb.rpc('employee_hire_date', { p_user_id: empId });
+        if (error) throw new Error(error.message);
+        if (editingEmployeeInfoId !== empId || currentUser !== user || request !== hireDateRequest) return;
+        $('employeeHireDate').value = data || '';
+        $('employeeHireDate').disabled = false;
+        $('saveEmployeeHireDateBtn').disabled = false;
+        $('employeeHireDateStatus').textContent = 'Save the hire date separately from contact information.';
+    } catch (error) {
+        if (editingEmployeeInfoId === empId && currentUser === user && request === hireDateRequest) {
+            $('employeeHireDateStatus').textContent = 'Could not load hire date: ' + error.message;
+        }
+    }
 }
 function closeEmployeeInfoPopup() {
+    hireDateRequest++;
     $('popupOverlay').classList.remove('active');
     $('editEmployeeInfoPopup').classList.remove('active');
     editingEmployeeInfoId = null;
 }
+$('saveEmployeeHireDateBtn').addEventListener('click', async () => {
+    if (!isManager() || !editingEmployeeInfoId) return;
+    const empId = editingEmployeeInfoId, user = currentUser, button = $('saveEmployeeHireDateBtn');
+    button.disabled = true;
+    try {
+        const { error } = await sb.rpc('set_employee_hire_date', {
+            p_user_id: empId, p_hire_date: $('employeeHireDate').value || null
+        });
+        if (error) throw new Error(error.message);
+        if (editingEmployeeInfoId === empId && currentUser === user) $('employeeHireDateStatus').textContent = 'Hire date saved.';
+    } catch (error) {
+        if (editingEmployeeInfoId === empId && currentUser === user) $('employeeHireDateStatus').textContent = 'Could not save hire date: ' + error.message;
+    } finally {
+        if (editingEmployeeInfoId === empId && currentUser === user) button.disabled = false;
+    }
+});
 async function saveEmployeeInfo() {
     if (!isManager() || !editingEmployeeInfoId) return;
     const emp = employees.find(e => e.id === editingEmployeeInfoId);
@@ -6685,6 +7110,7 @@ async function sendInvite() {
         $('inviteEmailInput').value = '';
         $('invitePhoneInput').value = '';
         showToast(`Invite sent to ${name} (${email}) as ${job}.`, 'success');
+        await loadPendingInvites();
     } else {
         showToast('Invite failed: ' + (r?.error || 'unknown error'), 'denied');
     }
@@ -7365,6 +7791,7 @@ async function initApp() {
     if (!employeesLoaded || offlineScheduleMode) return;
     await Promise.all([
         loadWeekShifts(), loadEvents(), loadTimeoff(), loadAnnouncements(), loadShiftSwaps(), loadOpenShifts(),
+        loadPendingInvites(),
         loadTimeoffNoticeSettings(),
         isManagerOrAssistant() && isFeatureEnabled('weekly_reports') ? loadWeeklyReportSettings() : Promise.resolve(),
         loadTodayShift()
@@ -7390,13 +7817,15 @@ $('chooseScheduleGroupsBtn').addEventListener('click', openScheduleGroups);
 $('cancelScheduleGroupsBtn').addEventListener('click', closeScheduleGroups);
 $('saveScheduleGroupsBtn').addEventListener('click', saveScheduleGroups);
 $('scheduleTab').addEventListener('click', () => setManagerTab('schedule'));
-$('managementTab').addEventListener('click', () => setManagerTab('management'));
+$('managementTab').addEventListener('click', () => { setManagerTab('management'); loadPendingInvites(); });
+$('refreshPendingInvitesBtn').addEventListener('click', loadPendingInvites);
 $('managerTabs').addEventListener('keydown', event => {
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const tab = event.key === 'Home' ? 'schedule' : event.key === 'End' ? 'management'
         : activeManagerTab === 'schedule' ? 'management' : 'schedule';
     setManagerTab(tab);
+    if (tab === 'management') loadPendingInvites();
     $(tab === 'schedule' ? 'scheduleTab' : 'managementTab').focus();
 });
 initializeScheduleView();
