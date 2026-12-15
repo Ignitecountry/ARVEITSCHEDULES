@@ -269,6 +269,15 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .shift-block:focus-visible { outline:2px solid #1e4a3b; outline-offset:2px; }
 .shift-block.pending { background:#fdf6e3; border-color:#e0c88a; border-style:dashed; }
 .shift-block.pending::after { content:'P'; position:absolute; top:2px; right:4px; font-size:.5rem; color:#b3862d; font-weight:700; }
+.shift-block.auto-filled { padding-right:40px; }
+.shift-block.auto-filled::after { display:none; }
+.auto-fill-remove { position:absolute; top:2px; right:2px; width:36px; height:36px; padding:0; border:1px solid #d5afa2; border-radius:8px; background:#fff; color:#933f2b; font-size:1.1rem; line-height:1; cursor:pointer; }
+.auto-fill-remove:focus-visible { outline:3px solid #d4a74c; outline-offset:1px; }
+.auto-fill-review-list { display:grid; gap:5px; max-height:320px; overflow-y:auto; margin:10px 0; }
+.auto-fill-review-item { display:flex; align-items:flex-start; gap:8px; padding:8px; border:1px solid #e0d1a5; border-radius:8px; background:#fff; font-size:.85rem; overflow-wrap:anywhere; }
+.auto-fill-review-item input { width:20px; height:20px; flex-shrink:0; accent-color:#2a6b55; }
+.auto-fill-review-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+.auto-fill-review-actions button { min-height:40px; }
 .shift-block .time { font-weight:700; color:#143b2e; font-size:.75rem; line-height:1.15; word-break:break-word; overflow-wrap:anywhere; white-space:normal; }
 .shift-block .position { font-size:.65rem; color:#4b6b5e; text-transform:uppercase; letter-spacing:.25px; line-height:1.15; word-break:break-word; overflow-wrap:anywhere; white-space:normal; }
 .shift-block .hours { font-size:.65rem; color:#6b8f7e; line-height:1.15; word-break:break-word; overflow-wrap:anywhere; white-space:normal; }
@@ -1077,6 +1086,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
     .schedule-section .schedule-group-header { padding:5px 8px; }
     .schedule-section .shift-block { min-height:0; padding:2px; border:0; background:#fff !important; font-size:8pt; }
     .schedule-section .shift-block .hours { color:#333; }
+    .auto-fill-remove, #autoFillPreview, #undoAutoFillBtn { display:none !important; }
 }
 </style>
 </head>
@@ -1367,7 +1377,8 @@ td.shift-cell.to-pending { background:#fff7cf; }
 </div>
 
         <p id="scheduleFilterNotice" class="hidden" style="font-size:.8rem;color:#76551f;margin:8px 0;">Some schedules are hidden. The whole-week Save draft, Publish schedule, Copy and Discard buttons still affect every schedule.</p>
-        <div id="autoFillPreview" class="hidden" aria-live="polite" style="background:#fff7e2;border:1px solid #e0c88a;border-radius:12px;padding:12px;margin:10px 0;font-size:.8rem;"></div>
+        <div id="autoFillPreview" class="hidden" tabindex="-1" role="region" aria-label="Auto-fill review" style="background:#fff7e2;border:1px solid #e0c88a;border-radius:12px;padding:12px;margin:10px 0;font-size:.8rem;"></div>
+        <button type="button" class="btn-small btn-outline hidden" id="undoAutoFillBtn">Undo last auto-fill</button>
         <div id="scheduleGroups"></div>
         <div class="daily-totals-row" id="dailyTotalsRow"></div>
 
@@ -2291,7 +2302,7 @@ function updateCompanyTimezone(timezone) {
     return true;
 }
 function persistPendingScheduleDrafts() {
-    if (!currentUser?.id) return;
+    if (!currentUser?.id) return false;
     const key = pendingDraftKey(currentUser.id);
     try {
         if (pendingWeeks.size) {
@@ -2300,12 +2311,14 @@ function persistPendingScheduleDrafts() {
             localStorage.removeItem(key);
         }
         pendingDraftStorageWarningShown = false;
+        return true;
     } catch (error) {
         console.error('Could not save pending schedule drafts locally:', error);
         if (!pendingDraftStorageWarningShown) {
-            showToast('Could not save offline schedule drafts on this device', 'warning');
+            showToast('Could not save schedule drafts on this device', 'warning');
             pendingDraftStorageWarningShown = true;
         }
+        return false;
     }
 }
 function restorePendingScheduleDrafts(userId) {
@@ -2921,10 +2934,6 @@ async function handleAuthChange(event, session) {
     if (event === 'SIGNED_OUT') {
         unsubscribeFromAnnouncementChanges();
         clearOfflineCache(currentUser?.id);
-        if (currentUser?.id) {
-            try { localStorage.removeItem(pendingDraftKey(currentUser.id)); }
-            catch (error) { console.warn('Could not clear offline schedule drafts:', error); }
-        }
         pendingWeeks.clear();
         sharedDraftWeeks.clear();
         pendingInviteRequest++;
@@ -3153,7 +3162,11 @@ $('passkeyRegisterBtn').addEventListener('click', async () => {
         showToast('Face ID registration error: ' + err.message, 'denied');
     }
 });
-$('logoutBtn').addEventListener('click', () => sb.auth.signOut());
+$('logoutBtn').addEventListener('click', () => {
+    if (pendingWeeks.size && !persistPendingScheduleDrafts() &&
+        !confirm('Your schedule drafts could not be saved on this device. Sign out and lose these local changes?')) return;
+    sb.auth.signOut();
+});
 
 /* ---------------- DATA LOADERS ---------------- */
 async function loadEmployees() {
@@ -3309,6 +3322,7 @@ async function loadSharedScheduleDraft(date, replaceLocal = false) {
     if (replaceLocal || !local || localUnchanged) {
         if (shared.draft) {
             const draft = structuredClone(shared.draft);
+            if (!replaceLocal && local?.lastAutoFillBatch) draft.lastAutoFillBatch = local.lastAutoFillBatch;
             [draft.shifts, draft.base].forEach(daysByEmployee => Object.values(daysByEmployee).forEach(days =>
                 days.forEach(day => day.forEach(shift => { shift.position = canonicalPosition(shift.position); }))
             ));
@@ -5316,7 +5330,8 @@ td0.innerHTML = `<div class="employee-cell">
                     const block = document.createElement('div');
                     const orig = origShifts[idx];
                     const isPending = hasPending && !shiftsEqual(shift, orig);
-                    block.className = 'shift-block' + (isPending ? ' pending' : '');
+                    const autoFilled = isMgr && isAutoFilledShift(shift);
+                    block.className = 'shift-block' + (isPending ? ' pending' : '') + (autoFilled ? ' auto-filled' : '');
                     block.dataset.empId = emp.id;
                     block.dataset.dayIdx = d;
                     block.dataset.shiftIdx = idx;
@@ -5325,6 +5340,23 @@ td0.innerHTML = `<div class="employee-cell">
                     block.draggable = isMgr;
                     block.innerHTML = `<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs</span>`;
                     block.addEventListener('click', e => { e.stopPropagation(); focusScheduleCell(td); if (!isMgr) return showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can edit shifts'); openShiftEditor(emp.id, d, idx, groupKey); });
+                    if (autoFilled) {
+                        const remove = document.createElement('button');
+                        remove.type = 'button';
+                        remove.className = 'auto-fill-remove';
+                        remove.textContent = '×';
+                        remove.title = 'Remove auto-filled shift';
+                        remove.setAttribute('aria-label', `Remove auto-filled shift for ${emp.name}, ${dateLabel}, ${formatTime(shift.start)} to ${formatTime(shift.end)}`);
+                        remove.addEventListener('click', e => {
+                            e.stopPropagation();
+                            if (getEffectiveShifts(emp, d)[idx] !== shift || !stageShiftRemoval(emp.id, d, idx)) return;
+                            $('autoFillResult').textContent = 'Auto-filled shift removed. Review staffing before publishing.';
+                            renderSchedule();
+                            focusScheduleCellFor(emp.id, d, groupKey);
+                            showToast('Auto-filled shift removed from the draft');
+                        });
+                        block.appendChild(remove);
+                    }
                     if (isMgr) attachDragHandlers(block);
                     stack.appendChild(block);
                 });
@@ -5529,7 +5561,7 @@ function duplicateShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay, skipWarn) {
     if (offlineScheduleMode) pw.offlineEdited = true;
     const src = (pw.shifts[srcEmpId]?.[srcDay] || [])[srcIdx];
     if (!src) return;
-    pw.shifts[dstEmpId][dstDay] = [...(pw.shifts[dstEmpId][dstDay] || []), { ...src, id: null }];
+    pw.shifts[dstEmpId][dstDay] = [...(pw.shifts[dstEmpId][dstDay] || []), { ...withoutAutoFillTag(src), id: null }];
     const targetDate = addDays(weekStartDate, dstDay);
     const conflict = getUnavailabilityConflict(dstEmpId, targetDate, src.start, src.end);
     renderSchedule();
@@ -5545,7 +5577,7 @@ function moveShift(srcEmpId, srcDay, srcIdx, dstEmpId, dstDay, skipWarn) {
     const arr = pw.shifts[srcEmpId][srcDay] || [];
     const [moved] = arr.splice(srcIdx, 1);
     if (!moved) return;
-    pw.shifts[dstEmpId][dstDay] = [...(pw.shifts[dstEmpId][dstDay] || []), moved];
+    pw.shifts[dstEmpId][dstDay] = [...(pw.shifts[dstEmpId][dstDay] || []), withoutAutoFillTag(moved)];
     const targetDate = addDays(weekStartDate, dstDay);
     const conflict = getUnavailabilityConflict(dstEmpId, targetDate, moved.start, moved.end);
     renderSchedule();
@@ -5701,6 +5733,7 @@ function renderSchedule() {
     const groups = visibleScheduleGroups();
     const activeDraft = pendingWeeks.get(weekKey(weekStartDate));
     renderAutoFillPreview();
+    $('undoAutoFillBtn').classList.toggle('hidden', !canEditSchedule() || !countUndoableAutoFillShifts(activeDraft));
     $('scheduleFilterNotice').classList.toggle('hidden',
         currentUser?.role === 'employee' || groups.length === allGroups.length);
     $('scheduleGroups').innerHTML = groups.map(group => {
@@ -5742,11 +5775,14 @@ function renderSchedule() {
         renderTotalsRow(members, section.querySelector('tfoot tr'), group.id);
     });
     $('draftBanner').classList.toggle('hidden', !(canEditSchedule() && activeDraft));
-    $('draftNoticeText').innerText = activeDraft?.offlineEdited
-        ? 'Offline draft restored — review for changes made by others before approving.'
+    const savedOnDevice = persistPendingScheduleDrafts();
+    $('draftNoticeText').innerText = activeDraft && !savedOnDevice
+        ? 'Could not save this draft on this device — keep this page open or share the draft.'
+        : activeDraft?.offlineEdited
+        ? 'Draft saved on this device while offline — review changes made by others before publishing.'
         : activeDraft?.sharedSavedShifts === JSON.stringify(activeDraft?.shifts)
             ? 'Shared draft saved — employees see only the published schedule.'
-            : 'Unsaved changes on this device — save draft to share with managers.';
+            : 'Draft automatically saved on this device — save draft to share with managers.';
     $('approveDraftBtn').disabled = offlineScheduleMode || !activeDraft;
     $('approveDraftBtn').style.display = canEditSchedule() ? '' : 'none';
     $('saveSharedDraftBtn').disabled = offlineScheduleMode || !activeDraft;
@@ -5755,7 +5791,6 @@ function renderSchedule() {
     $('approveDraftBtn').title = offlineScheduleMode ? 'Reconnect to review and publish this draft' : (activeDraft ? '' : 'Make a change to publish');
     applyScheduleView();
     updateTodayCard();
-    persistPendingScheduleDrafts();
 }
 let scheduleViewBeforePrint = null;
 window.addEventListener('beforeprint', () => {
@@ -6742,7 +6777,7 @@ async function copyToNextWeek() {
     const sourceKey = weekKey(weekStartDate), next = addDays(weekStartDate, 7), shifts = {}, base = {};
     employees.forEach(emp => {
         shifts[emp.id] = [];
-        for (let d = 0; d < 7; d++) shifts[emp.id].push(getEffectiveShifts(emp, d).map(s => ({ ...s })));
+        for (let d = 0; d < 7; d++) shifts[emp.id].push(getEffectiveShifts(emp, d).map(withoutAutoFillTag));
     });
     if (!await loadSharedScheduleDraft(next)) return;
     if (weekKey(weekStartDate) !== sourceKey) return showToast('The selected week changed. Try copying again.', 'warning');
@@ -7124,27 +7159,106 @@ function buildAutoSchedule({ date, people, existingPeople = people, history, sou
 function renderAutoFillPreview() {
     const panel = $('autoFillPreview'), preview = autoFillPreview;
     if (!isManagerOrAssistant() || !preview || preview.companyId !== currentUser.companyId ||
-        preview.week !== weekKey(weekStartDate) || !preview.unfilled.length) {
+        preview.week !== weekKey(weekStartDate) || (!preview.reviewing && !preview.unfilled.length)) {
         panel.classList.add('hidden');
         panel.replaceChildren();
         return;
     }
-    panel.innerHTML = `<strong>Unfilled shifts: ${esc(preview.sectionName)} (${preview.unfilled.length})</strong>
-        <p>These are a preview only. They are not assigned, saved, or published. Re-run auto-fill after making changes.</p>
+    const suggestions = preview.reviewing ? `<strong>Review suggested shifts: ${esc(preview.sectionName)}</strong>
+        <p>Choose the shifts to add. Nothing is added to the draft until you confirm. Removing suggestions can leave staffing minimums unmet.</p>
+        <div class="auto-fill-review-actions">
+            <button type="button" class="btn-small btn-outline" data-auto-review="all">Select all</button>
+            <button type="button" class="btn-small btn-outline" data-auto-review="none">Clear selection</button>
+        </div>
+        <p data-auto-selection-count role="status" style="margin-top:8px;">${preview.selected.size} of ${preview.suggestions.length} selected</p>
+        <div class="auto-fill-review-list">${preview.suggestions.map((item, index) =>
+            `<label class="auto-fill-review-item"><input type="checkbox" data-auto-suggestion="${index}" ${preview.selected.has(index) ? 'checked' : ''}>
+                <span><strong>${esc(item.name)}</strong> · ${esc(formatDateShort(addDays(preview.date, item.day)))} · ${esc(formatTime(item.shift.start))}–${esc(formatTime(item.shift.end))} · ${esc(item.shift.position)}</span></label>`
+        ).join('')}</div>
+        <div class="auto-fill-review-actions">
+            <button type="button" class="btn-small" data-auto-review="apply">Add selected to draft</button>
+            <button type="button" class="btn-small btn-outline" data-auto-review="cancel">Cancel</button>
+        </div>` : '';
+    const unfilled = preview.unfilled.length ? `<div style="margin-top:12px;"><strong>Unfilled shifts: ${esc(preview.sectionName)} (${preview.unfilled.length})</strong>
+        <p>These shifts could not be assigned. Re-run auto-fill after making changes.</p>
         <ul style="padding-left:20px;margin-top:8px;">${preview.unfilled.map(slot =>
             `<li>${esc(formatDateShort(addDays(preview.date, slot.day)))}: ${esc(formatTime(slot.start))}–${esc(formatTime(slot.end))} ${esc(slot.position || '(no role)')}<br>${esc(slot.reason)}</li>`
-        ).join('')}</ul>`;
+        ).join('')}</ul></div>` : '';
+    panel.innerHTML = suggestions + unfilled;
     panel.classList.remove('hidden');
+}
+function isAutoFilledShift(shift) {
+    return !!shift && shift.id == null && typeof shift.autoFillBatch === 'string' && !!shift.autoFillBatch;
+}
+function withoutAutoFillTag(shift) {
+    const copy = { ...shift };
+    delete copy.autoFillBatch;
+    return copy;
+}
+function countUndoableAutoFillShifts(draft) {
+    if (!draft?.lastAutoFillBatch) return 0;
+    return Object.values(draft.shifts).reduce((count, days) => count + days.reduce((sum, day) =>
+        sum + day.filter(shift => isAutoFilledShift(shift) && shift.autoFillBatch === draft.lastAutoFillBatch).length, 0), 0);
+}
+function undoLastAutoFill() {
+    if (!canEditSchedule()) return showToast('Only managers with schedule editing enabled can undo auto-fill', 'warning');
+    const draft = pendingWeeks.get(weekKey(weekStartDate));
+    const count = countUndoableAutoFillShifts(draft);
+    if (!count) return showToast('There are no unchanged shifts from the last auto-fill to undo', 'warning');
+    if (!confirm(`Remove ${count} unchanged shift${count === 1 ? '' : 's'} from the last auto-fill? Manually edited or moved shifts will stay.`)) return;
+    Object.values(draft.shifts).forEach(days => days.forEach((day, index) => {
+        days[index] = day.filter(shift => !(isAutoFilledShift(shift) && shift.autoFillBatch === draft.lastAutoFillBatch));
+    }));
+    if (offlineScheduleMode) draft.offlineEdited = true;
+    delete draft.lastAutoFillBatch;
+    $('autoFillResult').textContent = `Removed ${count} unchanged shift(s) from the last auto-fill. Review staffing before publishing.`;
+    renderSchedule();
+    showToast(`Removed ${count} auto-filled shift${count === 1 ? '' : 's'} from this device's draft`);
+}
+function applyAutoFillPreview() {
+    const preview = autoFillPreview;
+    if (!preview?.reviewing || !isManagerOrAssistant()) return;
+    try {
+        preview.ensureUnchanged();
+    } catch (error) {
+        autoFillPreview = null;
+        renderAutoFillPreview();
+        $('autoFillResult').textContent = 'The auto-fill preview expired. Run auto-fill again.';
+        return showToast(error.message, 'warning');
+    }
+    const selected = preview.suggestions.filter((_, index) => preview.selected.has(index));
+    if (!selected.length) return showToast('Select at least one shift, or cancel the preview', 'warning');
+    let batch;
+    try {
+        batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+    } catch (error) {
+        console.error('Could not identify auto-fill shifts:', error);
+        return showToast('Could not add auto-fill shifts. Please try again.', 'denied');
+    }
+    const draft = ensurePendingWeek();
+    selected.forEach(item => {
+        draft.shifts[item.empId][item.day].push({ ...item.shift, autoFillBatch: batch });
+        draft.shifts[item.empId][item.day].sort((a, b) => a.start.localeCompare(b.start));
+    });
+    draft.lastAutoFillBatch = batch;
+    preview.reviewing = false;
+    $('autoFillResult').textContent = `Added ${selected.length} selected shift(s) to the draft. Review staffing minimums and labor rules before saving or publishing.`;
+    renderSchedule();
+    showToast('Selected shifts added to this device’s draft');
 }
 async function autoFillSchedule(groupId) {
     if (!isManagerOrAssistant() || !currentUser?.companyId) return showToast('Reconnect as a manager to auto-fill', 'warning');
     if (autoFillInFlight) return showToast('Auto-fill is already running', 'warning');
+    if (autoFillPreview?.reviewing && !confirm('Discard the current auto-fill preview and start a new one?')) return;
     const section = scheduleSectionFor(groupId);
     if (!section?.people.length) return showToast('This section has no employees to schedule', 'warning');
     if (!confirmHiddenScheduleAction('Auto-fill for this linked section', groupId)) return;
+    autoFillPreview = null;
+    renderAutoFillPreview();
     const user = currentUser, date = new Date(weekStartDate), key = weekKey(date);
     const snapshot = JSON.stringify(employees.map(person => [person.id, Array.from({ length: 7 }, (_, day) => getEffectiveShifts(person, day))]));
     const draftSnapshot = JSON.stringify(pendingWeeks.get(key)?.shifts || null);
+    const boundarySnapshot = JSON.stringify([addDays(date, -1), addDays(date, 7)].map(day => pendingWeeks.get(weekKey(mondayOf(day)))?.shifts || null));
     const settings = JSON.stringify(scheduleRoleSettings);
     let minimumSnapshot = null;
     const output = $('autoFillResult');
@@ -7155,11 +7269,11 @@ async function autoFillSchedule(groupId) {
             settings !== JSON.stringify(scheduleRoleSettings) ||
             (minimumSnapshot !== null && minimumSnapshot !== JSON.stringify(staffingMinimums)) ||
             draftSnapshot !== JSON.stringify(pendingWeeks.get(key)?.shifts || null) ||
+            boundarySnapshot !== JSON.stringify([addDays(date, -1), addDays(date, 7)].map(day => pendingWeeks.get(weekKey(mondayOf(day)))?.shifts || null)) ||
             snapshot !== JSON.stringify(employees.map(person => [person.id, Array.from({ length: 7 }, (_, day) => getEffectiveShifts(person, day))]))) {
             throw new Error('The selected week or schedule changed. Please try again.');
         }
     };
-    let applied = false;
     autoFillInFlight = true;
     document.querySelectorAll('[data-section-autofill]').forEach(button => { button.disabled = true; });
     output.textContent = `Loading ${sectionName} schedule history and employee availability…`;
@@ -7269,7 +7383,7 @@ async function autoFillSchedule(groupId) {
         const people = allPeople.filter(person => section.people.includes(person.id));
         const boundary = [...boundaryRows];
         for (const boundaryDate of [addDays(date, -1), addDays(date, 7)]) {
-            const draft = pendingWeeks.get(weekKey(boundaryDate));
+            const draft = pendingWeeks.get(weekKey(mondayOf(boundaryDate)));
             if (!draft) continue;
             const index = Math.round((boundaryDate - mondayOf(boundaryDate)) / 864e5);
             Object.entries(draft.shifts).forEach(([userId, days]) => (days[index] || []).forEach(shift =>
@@ -7291,14 +7405,23 @@ async function autoFillSchedule(groupId) {
             result.shifts = next.shifts;
             if (!next.added) break;
         }
-        autoFillPreview = { companyId: user.companyId, week: key, date, sectionName, unfilled: result.unfilled };
-        if (result.added) {
-            const draft = ensurePendingWeek();
-            Object.assign(draft.shifts, result.shifts);
-            applied = true;
-            persistPendingScheduleDrafts();
-            renderSchedule();
-        } else renderAutoFillPreview();
+        ensureUnchanged();
+        const suggestions = people.flatMap(person => result.shifts[person.id].flatMap((day, index) =>
+            day.slice(person.shifts[index].length).map(shift => ({
+                empId: person.id, name: sourceNames[person.id] || 'Employee', day: index, shift
+            }))
+        ));
+        if (suggestions.length !== result.added) throw new Error('Could not safely identify the suggested shifts. No changes were made.');
+        autoFillPreview = {
+            companyId: user.companyId, week: key, date, sectionName, unfilled: result.unfilled,
+            suggestions, selected: new Set(suggestions.map((_, index) => index)),
+            reviewing: suggestions.length > 0, ensureUnchanged
+        };
+        renderAutoFillPreview();
+        if (suggestions.length || result.unfilled.length) {
+            $('autoFillPreview').focus({ preventScroll: true });
+            $('autoFillPreview').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
         const details = result.unfilled.map(slot =>
             `${formatDateShort(addDays(date, slot.day))}: ${formatTime(slot.start)}–${formatTime(slot.end)} ${slot.position || '(no role)'}`
         );
@@ -7312,13 +7435,14 @@ async function autoFillSchedule(groupId) {
                 }
             }
         }
-        output.textContent = `${sectionName}, week of ${formatDateShort(date)}: added ${result.added} shift(s) ${sourceWeek ? 'using the published week of ' + formatDateShort(sourceWeek) : 'using the shift requirements entered'}. ` +
+        output.textContent = `${sectionName}, week of ${formatDateShort(date)}: suggested ${result.added} shift(s) ${sourceWeek ? 'using the published week of ' + formatDateShort(sourceWeek) : 'using the shift requirements entered'}. ` +
             `${result.unfilled.length} shift(s) could not be filled${details.length ? ': ' + details.join('; ') : '.'} ` +
-            (shortfalls.length ? `Daily staffing minimums not met: ${shortfalls.join('; ')}. ` : 'Daily staffing minimums met. ') +
-            'Existing shifts were kept. Missing hire dates are ranked last. Review the draft, staffing and labor rules before saving or publishing.';
+            (shortfalls.length ? `With all suggestions, daily staffing minimums are not met: ${shortfalls.join('; ')}. ` : 'With all suggestions, daily staffing minimums are met. ') +
+            'Existing shifts have not changed. Missing hire dates are ranked last. Review the suggestions, staffing and labor rules before publishing.';
     } catch (error) {
-        output.textContent = (applied ? 'The draft was changed, but could not be fully displayed. Review it before publishing: ' : 'Auto-fill did not run: ') +
-            (error?.message || 'Unknown error');
+        autoFillPreview = null;
+        renderAutoFillPreview();
+        output.textContent = 'Auto-fill did not run: ' + (error?.message || 'Unknown error');
     } finally {
         autoFillInFlight = false;
         document.querySelectorAll('[data-section-autofill]').forEach(button => {
@@ -8964,6 +9088,34 @@ $('copyNextWeekBtn').addEventListener('click', () => {
 $('approveDraftBtn').addEventListener('click', () => {
     if (confirmHiddenScheduleAction('Publishing the week')) approveAllChanges();
 });
+$('autoFillPreview').addEventListener('change', event => {
+    const checkbox = event.target.closest('[data-auto-suggestion]');
+    if (!checkbox || !autoFillPreview?.reviewing) return;
+    const index = Number(checkbox.dataset.autoSuggestion);
+    if (!Number.isInteger(index) || index < 0 || index >= autoFillPreview.suggestions.length) return;
+    if (checkbox.checked) autoFillPreview.selected.add(index);
+    else autoFillPreview.selected.delete(index);
+    $('autoFillPreview').querySelector('[data-auto-selection-count]').textContent =
+        `${autoFillPreview.selected.size} of ${autoFillPreview.suggestions.length} selected`;
+});
+$('autoFillPreview').addEventListener('click', event => {
+    const action = event.target.closest('[data-auto-review]')?.dataset.autoReview;
+    if (!action || !autoFillPreview?.reviewing) return;
+    if (action === 'apply') return applyAutoFillPreview();
+    if (action === 'cancel') {
+        autoFillPreview = null;
+        $('autoFillResult').textContent = 'Auto-fill cancelled. No shifts were changed.';
+        return renderAutoFillPreview();
+    }
+    if (action === 'all') autoFillPreview.suggestions.forEach((_, index) => autoFillPreview.selected.add(index));
+    if (action === 'none') autoFillPreview.selected.clear();
+    $('autoFillPreview').querySelectorAll('[data-auto-suggestion]').forEach(checkbox => {
+        checkbox.checked = autoFillPreview.selected.has(Number(checkbox.dataset.autoSuggestion));
+    });
+    $('autoFillPreview').querySelector('[data-auto-selection-count]').textContent =
+        `${autoFillPreview.selected.size} of ${autoFillPreview.suggestions.length} selected`;
+});
+$('undoAutoFillBtn').addEventListener('click', undoLastAutoFill);
 $('scheduleGroups').addEventListener('click', event => {
     const fill = event.target.closest('[data-section-autofill]');
     if (fill && !fill.disabled) return void autoFillSchedule(fill.dataset.sectionAutofill);
