@@ -59,6 +59,7 @@
     </section>
     <section id="dashboard" class="hidden">
         <p class="notice">Secure suspension is not yet available. Subscription status alone does not confirm payment.</p>
+        <p id="billingActionStatus" role="status" aria-live="polite"></p>
         <section class="card">
             <h2>Email managers</h2>
             <p class="muted">Send separately to active managers at one company or all companies. Assistant managers are not included.</p>
@@ -116,6 +117,7 @@ function money(amount, currency) {
 }
 let offset = 0, search = '', companies = [], selected = null, hasNext = false;
 let sessionRequest = 0, listRequest = 0, historyRequest = 0;
+let cancellationInFlight = false;
 const history = { invoices: { items:[], more:false }, charges: { items:[], more:false } };
 const featureLabels = {
     mobile_day_view:'Mobile day view', weekly_reports:'Weekly reports', team_broadcasts:'Team broadcasts',
@@ -216,8 +218,13 @@ function renderCompany() {
         <h3>Stripe billing history</h3>
         <p class="muted">Invoices and payments come from Stripe. Subscription status above is not proof of payment.</p>
         <div class="actions"><button id="loadBilling" type="button">Load billing history</button>${stripeLink}</div>
-        <div id="billingResults"></div>`;
+        <div id="billingResults"></div>
+        <h3>Cancel Stripe subscription</h3>
+        <p class="muted">Cancellation does not securely suspend website access. Stripe controls billing; website status may update later.</p>
+        <button id="reviewCancellation" type="button" class="secondary" ${cancellationInFlight ? 'disabled' : ''}>Review subscription for cancellation</button>
+        <div id="cancellationReview"></div>`;
     $('editCompany').addEventListener('click', () => editCompany(company.id));
+    $('reviewCancellation').addEventListener('click', () => reviewCancellation(company));
     $('loadBilling').addEventListener('click', () => {
         history.invoices = { items:[], more:false };
         history.charges = { items:[], more:false };
@@ -226,6 +233,86 @@ function renderCompany() {
         loadHistory('invoices', request);
         loadHistory('charges', request);
     });
+}
+async function ownerBillingRequest(body) {
+    const { data, error } = await sb.functions.invoke('platform-owner-billing', { body });
+    if (error) {
+        let message = error.message;
+        try { message = (await error.context?.json())?.error || message; } catch (_) {}
+        throw new Error(message);
+    }
+    return data;
+}
+function validCancellationInfo(info) {
+    return info && /^sub_[A-Za-z0-9]+$/.test(info.subscriptionId || '') &&
+        /^cus_[A-Za-z0-9]+$/.test(info.customerId || '') && typeof info.status === 'string' &&
+        typeof info.liveMode === 'boolean' && typeof info.cancelAtPeriodEnd === 'boolean';
+}
+async function reviewCancellation(company) {
+    if (cancellationInFlight) return;
+    const container = $('cancellationReview');
+    container.textContent = 'Loading subscription from Stripe…';
+    try {
+        const info = await ownerBillingRequest({ action:'subscription_preview', companyId:company.id });
+        if (selected?.id !== company.id || container !== $('cancellationReview')) return;
+        if (!validCancellationInfo(info)) throw new Error('Invalid subscription response from Stripe');
+        if (info.status === 'canceled') {
+            container.textContent = 'This Stripe subscription is already canceled.';
+            return;
+        }
+        container.innerHTML = `<p><strong>${info.liveMode ? 'LIVE Stripe subscription' : 'Stripe test subscription'}</strong><br>
+            Subscription: ${esc(info.subscriptionId)}<br>Customer: ${esc(info.customerId)}<br>
+            Stripe status: ${esc(info.status)}${info.cancelAtPeriodEnd ? '<br>Already scheduled to cancel at period end.' : ''}</p>
+            <form id="cancelSubscriptionForm">
+                <label for="cancelTiming">When should it end?</label>
+                <select id="cancelTiming" required><option value="">Choose one</option><option value="period_end">At the end of the billing period</option><option value="immediate">Immediately</option></select>
+                <p class="notice">Immediate cancellation cannot be undone and creates no automatic refund, proration, or final invoice. Stripe may stop automatic collection of existing invoices.</p>
+                <button type="submit">Cancel subscription</button>
+            </form>`;
+        $('cancelSubscriptionForm').addEventListener('submit', event => cancelSubscription(event, company, info));
+    } catch (error) {
+        if (selected?.id === company.id && container === $('cancellationReview')) {
+            container.textContent = `Could not review subscription: ${error.message}`;
+        }
+    }
+}
+async function cancelSubscription(event, company, info) {
+    event.preventDefault();
+    if (cancellationInFlight || selected?.id !== company.id) return;
+    const timing = $('cancelTiming').value;
+    if (!['immediate', 'period_end'].includes(timing)) return;
+    const when = timing === 'immediate' ? 'IMMEDIATELY (cannot be undone; no automatic refund)' : 'at the end of the billing period';
+    if (!confirm(`Cancel ${info.liveMode ? 'LIVE' : 'TEST'} subscription ${info.subscriptionId} for ${company.name} ${when}?\n\nStripe may stop automatic collection of existing invoices.`)) return;
+    if (typeof crypto.randomUUID !== 'function') {
+        $('billingActionStatus').textContent = 'Cannot start cancellation: this browser cannot create a secure request ID.';
+        return;
+    }
+    const operationId = crypto.randomUUID();
+    cancellationInFlight = true;
+    const form = event.currentTarget;
+    form.querySelector('button').disabled = true;
+    $('reviewCancellation').disabled = true;
+    $('billingActionStatus').textContent = `Requesting cancellation for ${company.name}…`;
+    try {
+        const result = await ownerBillingRequest({
+            action:'cancel_subscription', companyId:company.id, timing, operationId,
+            expectedSubscriptionId:info.subscriptionId, expectedCustomerId:info.customerId, expectedLiveMode:info.liveMode
+        });
+        if (!validCancellationInfo(result) || typeof result.alreadySet !== 'boolean' ||
+            (timing === 'immediate' ? result.status !== 'canceled' : result.status !== 'canceled' && !result.cancelAtPeriodEnd)) {
+            throw new Error('Cancellation outcome is unknown. Check Stripe before trying again');
+        }
+        const outcome = result.status === 'canceled' ? 'canceled' : 'scheduled to cancel at the end of the billing period';
+        const auditWarning = result.alreadySet || result.auditRecorded === true ? '' : ' The cancellation audit could not be saved; check Supabase logs.';
+        $('billingActionStatus').textContent = `Stripe confirms ${company.name} is ${outcome}.${auditWarning} Website status may take time to update.`;
+        if (selected?.id === company.id && form.isConnected) $('cancellationReview').textContent = 'Refresh the company details to review the latest status.';
+    } catch (error) {
+        $('billingActionStatus').textContent = `Cancellation for ${company.name} was not confirmed: ${error.message}. Check Stripe before trying again.`;
+    } finally {
+        cancellationInFlight = false;
+        if ($('reviewCancellation')) $('reviewCancellation').disabled = false;
+        if (form.isConnected) form.querySelector('button').disabled = false;
+    }
 }
 async function editCompany(companyId) {
     const container = $('companyEdit');
@@ -286,13 +373,8 @@ async function loadHistory(kind, request, append = false) {
     const cursor = append && state.items.length ? state.items[state.items.length - 1].id : null;
     container.innerHTML = '<p class="muted">Loading…</p>';
     try {
-        const { data, error } = await sb.functions.invoke('platform-owner-billing', { body: { companyId, kind, cursor } });
+        const data = await ownerBillingRequest({ companyId, kind, cursor });
         if (request !== historyRequest || selected?.id !== companyId) return;
-        if (error) {
-            let message = error.message;
-            try { message = (await error.context?.json())?.error || message; } catch (_) {}
-            throw new Error(message);
-        }
         if (!data || !Array.isArray(data.items)) throw new Error('Invalid billing response');
         state.items = append ? [...state.items, ...data.items] : data.items;
         state.more = data.hasMore === true;
