@@ -337,6 +337,11 @@ td.shift-cell.unavail-conflict-hover {
 .schedule-request-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
 .schedule-request-actions .btn-small { min-height:40px; }
 .schedule-request-approved { margin-top:12px; font-size:.75rem; color:#5b746a; }
+@media (min-width:901px) {
+    #scheduleRequestsList, #scheduleApprovedList { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; align-items:start; }
+    #scheduleRequestsList > .schedule-request, #scheduleApprovedList > .schedule-request { margin-bottom:0; }
+    #scheduleRequestsList > p, #scheduleApprovedList > p { grid-column:1 / -1; }
+}
 .empty-state { text-align:center; padding:18px 10px; color:#a0b8ab; font-size:.8rem; }
 .empty-state i { font-size:1.5rem; margin-bottom:6px; display:block; color:#c9dfd4; }
 .invite-row { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
