@@ -1129,7 +1129,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
 
     <details class="panel-card" id="desiredHoursPanel" style="margin-bottom:16px;">
         <summary>My scheduling preferences</summary>
-        <p style="font-size:.8rem;margin:8px 0;">These are preferences, not guarantees: you may still be scheduled outside them. Submit changes for manager review; previous preferences are suspended while a request is pending. Choose a position, times, or both for each day. A shift matches preferred times when it fits entirely between them. For overnight times, enter an end time earlier than the start.</p>
+        <p style="font-size:.8rem;margin:8px 0;">These are preferences, not guarantees: you may still be scheduled outside them. Submit changes for manager review; previous preferences are suspended while a request is pending. Choose an assigned schedule table, times, or both for each day. If you have only one table, it is selected automatically. A shift matches preferred times when it fits entirely between them. For overnight times, enter an end time earlier than the start.</p>
         <form id="desiredHoursForm" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
             <label for="desiredHoursInput">Hours per week
                 <input id="desiredHoursInput" type="number" min="0" max="168" step="0.5" style="display:block;width:120px;">
@@ -2090,6 +2090,29 @@ function positionOptionsForTypes(types) {
     return scheduleRoleSettings.roles.filter(role => role.active && types.includes(role.group))
         .map(role => role.label);
 }
+function preferenceGroupsForTypes(types) {
+    return activeScheduleGroups().filter(group => types.includes(group.id));
+}
+function preferenceGroupSelection(item) {
+    if (item.group) return { value: item.group, label: item.group };
+    if (item.position) {
+        const role = findScheduleRole(item.position);
+        return role ? { value: role.group, label: item.position } :
+            { value: `legacy:${item.position}`, label: item.position };
+    }
+    return null;
+}
+function preferenceGroupOptions(groups, item = {}) {
+    const previous = preferenceGroupSelection(item);
+    const selected = previous?.value || (groups.length === 1 ? groups[0].id : '');
+    const unavailable = previous && !groups.some(group => group.id === previous.value);
+    return `${groups.length !== 1 || unavailable ? `<option value="">No preference</option>` : ''}${
+        groups.map(group => `<option value="${esc(group.id)}"${selected === group.id ? ' selected' : ''}>${esc(group.name)}</option>`).join('')
+    }${unavailable ? `<option value="${esc(previous.value)}" selected>${esc(previous.label)} (no longer available)</option>` : ''}`;
+}
+function preferenceGroupForSave(select, groups) {
+    return groups.length === 1 && select.dataset.explicitGroup !== 'true' ? '' : select.value;
+}
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], announcements = [], announcementsChannel = null, todayShift = null, tomorrowShift = null;
 let autoFillPreview = null, autoFillInFlight = false;
@@ -2411,25 +2434,22 @@ $('desiredHoursPanel').addEventListener('toggle', async () => {
         if (!data || !Array.isArray(data.preferredTimes)) throw new Error('Invalid preferences response');
         if (currentUser !== user || request !== preferencesRequest) return;
         $('desiredHoursInput').value = data.desiredHours == null ? '' : String(data.desiredHours);
-        const activeGroups = activeScheduleGroups().map(group => group.id);
-        const positions = positionOptionsForTypes(user.types).filter(position => activeGroups.includes(findScheduleRole(position).group));
+        const groups = preferenceGroupsForTypes(user.types);
         form.querySelectorAll('[data-preferred-start], [data-preferred-end]').forEach(element => { element.value = ''; });
         form.querySelectorAll('[data-preferred-position]').forEach(element => {
-            element.innerHTML = '<option value="">No preference</option>' +
-                positions.map(position => `<option value="${esc(position)}">${esc(position)}</option>`).join('');
+            element.innerHTML = preferenceGroupOptions(groups);
+            element.dataset.explicitGroup = 'false';
         });
         data.preferredTimes.forEach(item => {
             const start = form.querySelector(`[data-preferred-start="${Number(item.weekday)}"]`);
             const end = form.querySelector(`[data-preferred-end="${Number(item.weekday)}"]`);
             const position = form.querySelector(`[data-preferred-position="${Number(item.weekday)}"]`);
             if (!start || !end || !position || ((item.start || item.end) && !autoShiftMinutes(new Date(), item.start, item.end)) ||
-                (!item.start && !item.end && !item.position)) throw new Error('Invalid scheduling preferences');
+                (!item.start && !item.end && !item.position && !item.group) ||
+                (item.group != null && typeof item.group !== 'string')) throw new Error('Invalid scheduling preferences');
             start.value = item.start || ''; end.value = item.end || '';
-            if (item.position) {
-                if (!positions.includes(item.position)) position.insertAdjacentHTML('beforeend',
-                    `<option value="${esc(item.position)}">${esc(item.position)} (no longer available)</option>`);
-                position.value = item.position;
-            }
+            position.innerHTML = preferenceGroupOptions(groups, item);
+            position.dataset.explicitGroup = preferenceGroupSelection(item) ? 'true' : 'false';
         });
         $('desiredHoursStatus').textContent = data.pending
             ? 'Pending manager review. Previous preferences are suspended until a decision is made.' : '';
@@ -2448,19 +2468,18 @@ $('desiredHoursForm').addEventListener('submit', async event => {
     if (hours !== null && (!Number.isFinite(hours) || hours < 0 || hours > 168)) {
         return showToast('Enter hours between 0 and 168', 'warning');
     }
-    const preferredTimes = [];
+    const preferredTimes = [], groups = preferenceGroupsForTypes(currentUser.types);
     for (const weekday of [1,2,3,4,5,6,0]) {
         const start = document.querySelector(`[data-preferred-start="${weekday}"]`).value;
         const end = document.querySelector(`[data-preferred-end="${weekday}"]`).value;
-        const position = document.querySelector(`[data-preferred-position="${weekday}"]`).value;
-        if (!start && !end && !position) continue;
-        if ((start || end) && (!start || !end || start === end)) return showToast('Enter both different times for each preferred day', 'warning');
-        const role = findScheduleRole(position);
-        if (position && (!role?.active || !currentUser.types.includes(role.group) ||
-            !activeScheduleGroups().some(group => group.id === role.group))) {
+        const select = document.querySelector(`[data-preferred-position="${weekday}"]`);
+        const group = preferenceGroupForSave(select, groups);
+        if (select.value && !groups.some(item => item.id === select.value)) {
             return showToast('Choose an available position or clear the outdated position preference', 'warning');
         }
-        preferredTimes.push({ weekday, ...(start ? { start, end } : {}), ...(position ? { position } : {}) });
+        if (!start && !end && !group) continue;
+        if ((start || end) && (!start || !end || start === end)) return showToast('Enter both different times for each preferred day', 'warning');
+        preferredTimes.push({ weekday, ...(start ? { start, end } : {}), ...(group ? { group } : {}) });
     }
     const user = currentUser, form = event.currentTarget, request = preferencesRequest;
     form.querySelectorAll('input,select,button').forEach(element => { element.disabled = true; });
@@ -6679,8 +6698,9 @@ function buildAutoSchedule({ date, people, existingPeople = people, history, sou
                 return person.preferredTimes.some(item => {
                     if (Number(item.weekday) !== day.getDay()) return false;
                     const preferred = item.start ? autoShiftMinutes(day, item.start, item.end) : null;
-                    const position = item.position && findScheduleRole(item.position)?.active ? canonicalPosition(item.position) : null;
-                    return (!position || position === canonicalPosition(slot.position)) &&
+                    const legacyRole = item.position && findScheduleRole(item.position);
+                    const preferredGroup = item.group || (legacyRole?.active ? legacyRole.group : null);
+                    return (!preferredGroup || preferredGroup === group) &&
                         (!item.start || (preferred && preferred.from <= shift.from && preferred.until >= shift.until));
                 }) ? 2 : 0;
             };
@@ -6835,8 +6855,9 @@ async function autoFillSchedule(groupId) {
             if (!Array.isArray(preference.preferred_times) || preference.preferred_times.some(item =>
                 !item || !Number.isInteger(Number(item.weekday)) || Number(item.weekday) < 0 || Number(item.weekday) > 6 ||
                 ((item.start || item.end) && !autoShiftMinutes(date, item.start, item.end)) ||
-                (!item.start && !item.end && !item.position) ||
-                (item.position != null && typeof item.position !== 'string'))) {
+                (!item.start && !item.end && !item.position && !item.group) ||
+                (item.position != null && typeof item.position !== 'string') ||
+                (item.group != null && typeof item.group !== 'string'))) {
                 throw new Error('Invalid scheduling preferences. Ask the employee to update their preferences.');
             }
             return {
@@ -7153,7 +7174,7 @@ function describeSchedulingRequest(request) {
             ...(p.one_off || []).map(item => `${item.date} ${formatTime(item.start)}–${formatTime(item.end)}`),
             ...(p.notes ? [p.notes] : [])].join('; ') || 'No unavailable hours'
         : `${p.desiredHours == null ? 'No desired hours' : p.desiredHours + ' hours/week'}; ` +
-            (p.preferredTimes || []).map(item => `${WEEKDAY_NAMES[item.weekday]} ${item.start ? formatTime(item.start) + '–' + formatTime(item.end) : ''} ${item.position || ''}`).join('; ');
+            (p.preferredTimes || []).map(item => `${WEEKDAY_NAMES[item.weekday]} ${item.start ? formatTime(item.start) + '–' + formatTime(item.end) : ''} ${item.group ? (scheduleRoleSettings.groups.find(group => group.id === item.group)?.name || item.group) : (item.position || '')}`).join('; ');
 }
 async function loadApprovedSchedulingRequests() {
     if (!isManager()) return;
@@ -7228,20 +7249,17 @@ async function editManagerSchedulePreferences(userId, request = null) {
     const effective = data.find(item => item.user_id === userId);
     if (!effective) return showToast('Employee changed. Reload and try again.', 'warning');
     const values = request?.payload || { desiredHours: effective.desired_weekly_hours, preferredTimes: effective.preferred_times };
-    const activeGroups = activeScheduleGroups().map(group => group.id);
-    const positions = positionOptionsForTypes(person.types).filter(position => activeGroups.includes(findScheduleRole(position).group));
+    const groups = preferenceGroupsForTypes(person.types);
     const editor = $('managerPreferencesEditor');
     editor.innerHTML = `<form id="managerPreferencesForm" style="margin-top:12px;border-top:1px solid #d0dfd7;padding-top:10px;">
         <strong>${esc(person.name)} — ${request ? 'review request' : 'set preferences'}</strong>
         <label>Desired hours per week <input type="number" min="0" max="168" step="0.5" name="hours" value="${esc(values.desiredHours ?? '')}"></label>
         ${[1,2,3,4,5,6,0].map(day => {
             const item = (values.preferredTimes || []).find(entry => Number(entry.weekday) === day) || {};
-            const extra = item.position && !positions.includes(item.position) ? [item.position] : [];
             return `<div data-manager-day="${day}"><strong>${WEEKDAY_NAMES[day]}</strong>
                 <label>From <input type="time" data-start value="${esc(item.start || '')}"></label>
                 <label>To <input type="time" data-end value="${esc(item.end || '')}"></label>
-                <label>Position <select data-position><option value="">No preference</option>${[...positions, ...extra].map(position =>
-                    `<option value="${esc(position)}" ${item.position === position ? 'selected' : ''}>${esc(position)}${extra.includes(position) ? ' (no longer available)' : ''}</option>`).join('')}</select></label></div>`;
+                <label>Position <select data-position data-explicit-group="${!!preferenceGroupSelection(item)}">${preferenceGroupOptions(groups, item)}</select></label></div>`;
         }).join('')}
         <button type="submit" class="btn-small">Approve and save</button>
         <button type="button" class="btn-small btn-outline" data-cancel-preferences>Cancel</button>
@@ -7254,10 +7272,11 @@ async function editManagerSchedulePreferences(userId, request = null) {
         if (hours !== null && (!Number.isFinite(hours) || hours < 0 || hours > 168)) return showToast('Enter hours between 0 and 168', 'warning');
         for (const row of form.querySelectorAll('[data-manager-day]')) {
             const weekday = Number(row.dataset.managerDay), start = row.querySelector('[data-start]').value;
-            const end = row.querySelector('[data-end]').value, position = row.querySelector('[data-position]').value;
+            const end = row.querySelector('[data-end]').value, select = row.querySelector('[data-position]');
+            const group = preferenceGroupForSave(select, groups);
             if ((start || end) && (!start || !end || start === end)) return showToast('Enter both different times for each preferred day', 'warning');
-            if (position && !positions.includes(position)) return showToast('Choose an available position or clear the outdated position', 'warning');
-            if (start || position) preferredTimes.push({ weekday, ...(start ? { start, end } : {}), ...(position ? { position } : {}) });
+            if (select.value && !groups.some(item => item.id === select.value)) return showToast('Choose an available position or clear the outdated position', 'warning');
+            if (start || group) preferredTimes.push({ weekday, ...(start ? { start, end } : {}), ...(group ? { group } : {}) });
         }
         form.querySelectorAll('button').forEach(button => { button.disabled = true; });
         try {
