@@ -1261,6 +1261,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
 </div>
 
         <p id="scheduleFilterNotice" class="hidden" style="font-size:.8rem;color:#76551f;margin:8px 0;">Some schedules are hidden. The whole-week Save draft, Publish schedule, Copy and Discard buttons still affect every schedule.</p>
+        <div id="autoFillPreview" class="hidden" aria-live="polite" style="background:#fff7e2;border:1px solid #e0c88a;border-radius:12px;padding:12px;margin:10px 0;font-size:.8rem;"></div>
         <div id="scheduleGroups"></div>
         <div class="daily-totals-row" id="dailyTotalsRow"></div>
 
@@ -1274,7 +1275,6 @@ td.shift-cell.to-pending { background:#fff7cf; }
 
         <div class="manager-tools" id="managerTools">
             <button class="btn-small btn-copy" id="copyNextWeekBtn"><i class="fas fa-copy"></i> Copy to next week</button>
-            <button class="btn-small btn-outline" id="autoFillScheduleBtn" type="button">Auto-fill draft</button>
             <button class="btn-small btn-approve" id="saveSharedDraftBtn" type="button"><i class="fas fa-save"></i> Save draft</button>
             <button class="btn-small btn-approve" id="approveDraftBtn" type="button"><i class="fas fa-check-circle"></i> Publish schedule</button>
             <button class="btn-small btn-outline" id="deleteSharedDraftBtn" type="button">Delete shared draft</button>
@@ -2055,6 +2055,7 @@ function positionOptionsForTypes(types) {
 }
 
 let currentUser = null, employees = [], calendarEvents = [], timeoffRequests = [], announcements = [], announcementsChannel = null, todayShift = null, tomorrowShift = null;
+let autoFillPreview = null, autoFillInFlight = false;
 let pendingInvites = [], pendingInviteRequest = 0;
 let activeManagerTab = 'schedule';
 const BROADCAST_COOLDOWN_MS = 60 * 1000;
@@ -2681,6 +2682,9 @@ async function handleAuthChange(event, session) {
         $('desiredHoursForm').reset();
         $('desiredHoursStatus').textContent = '';
         $('autoFillResult').textContent = '';
+        autoFillPreview = null;
+        $('autoFillPreview').replaceChildren();
+        $('autoFillPreview').classList.add('hidden');
         editingEmployeeInfoId = null;
         hireDateRequest++;
         if ($('editEmployeeInfoPopup').classList.contains('active')) {
@@ -5190,6 +5194,7 @@ function renderSchedule() {
     const allGroups = activeScheduleGroups();
     const groups = visibleScheduleGroups();
     const activeDraft = pendingWeeks.get(weekKey(weekStartDate));
+    renderAutoFillPreview();
     $('scheduleFilterNotice').classList.toggle('hidden',
         currentUser?.role === 'employee' || groups.length === allGroups.length);
     $('scheduleGroups').innerHTML = groups.map(group => {
@@ -5200,6 +5205,7 @@ function renderSchedule() {
         const hiddenLinked = section.groups.some(id => !groups.some(item => item.id === id));
         const controls = `<div class="section-draft-actions${linked ? ' section-draft-footer' : ''}">
                 ${linked ? `<span>Shared: ${esc(linkedNames)}${hiddenLinked ? ' (includes hidden schedules)' : ''}</span>` : ''}
+                <button type="button" class="btn-small btn-outline" data-section-autofill="${esc(group.id)}" ${autoFillInFlight || !section.people.length ? 'disabled' : ''}>Auto-fill draft</button>
                 <button type="button" class="btn-small btn-outline" data-section-save="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Save draft</button>
                 <button type="button" class="btn-small btn-approve" data-section-publish="${esc(group.id)}" ${!activeDraft || !section.people.length ? 'disabled' : ''}>Publish</button>
               </div>`;
@@ -6252,6 +6258,19 @@ async function autoScheduleRows(query) {
     }
     throw new Error('Too much scheduling data to load safely');
 }
+async function latestAutoScheduleWeek(companyId, date, groups) {
+    for (let offset = 0; offset < 100000; offset += 1000) {
+        const { data, error } = await sb.from('shifts').select('shift_date,position')
+            .eq('company_id', companyId).lt('shift_date', ymd(date))
+            .order('shift_date', { ascending: false }).order('id').range(offset, offset + 999);
+        if (error) throw new Error(error.message);
+        if (!Array.isArray(data)) throw new Error('Invalid published schedule data');
+        const match = data.find(row => groups.includes(groupForPosition(row.position)));
+        if (match) return mondayOf(parseYmd(match.shift_date));
+        if (data.length < 1000) return null;
+    }
+    throw new Error('Too much schedule history to search safely');
+}
 function autoShiftMinutes(date, start, end) {
     const valid = value => /^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?$/.test(String(value || ''));
     if (!valid(start) || !valid(end) || start.slice(0, 5) === end.slice(0, 5)) return null;
@@ -6283,7 +6302,7 @@ function autoShiftKind(date, start, end) {
         afternoon: start.slice(0, 5) >= '12:00'
     };
 }
-function buildAutoSchedule({ date, people, history, sourceWeek, availability, timeoff, boundary }) {
+function buildAutoSchedule({ date, people, existingPeople = people, history, sourceWeek, groups, availability, timeoff, boundary }) {
     const shifts = Object.fromEntries(people.map(person => [person.id, structuredClone(person.shifts)]));
     const stats = Object.fromEntries(people.map(person => [person.id, { weekend: 0, afternoon: 0 }]));
     history.forEach(row => {
@@ -6292,7 +6311,8 @@ function buildAutoSchedule({ date, people, history, sourceWeek, availability, ti
         if (kind.weekend) stats[row.user_id].weekend++;
         if (kind.afternoon) stats[row.user_id].afternoon++;
     });
-    const slots = history.filter(row => row.shift_date >= ymd(sourceWeek) && row.shift_date <= ymd(addDays(sourceWeek, 6)))
+    const slots = history.filter(row => row.shift_date >= ymd(sourceWeek) && row.shift_date <= ymd(addDays(sourceWeek, 6)) &&
+        groups.includes(groupForPosition(row.position)))
         .map(row => ({
             day: Math.round((parseYmd(row.shift_date) - sourceWeek) / 864e5),
             start: String(row.start_time || '').slice(0, 5), end: String(row.end_time || '').slice(0, 5),
@@ -6300,13 +6320,13 @@ function buildAutoSchedule({ date, people, history, sourceWeek, availability, ti
         }));
     const signature = slot => `${slot.day}|${slot.start.slice(0, 5)}|${slot.end.slice(0, 5)}|${slot.position}`;
     const existing = new Map();
-    people.forEach(person => person.shifts.forEach((day, dayIndex) => day.forEach(shift => {
+    existingPeople.forEach(person => person.shifts.forEach((day, dayIndex) => day.forEach(shift => {
         const slot = { day: dayIndex, ...shift, position: canonicalPosition(shift.position || '') };
         const key = signature(slot);
         existing.set(key, (existing.get(key) || 0) + 1);
         const kind = autoShiftKind(addDays(date, dayIndex), slot.start, slot.end);
-        if (kind.weekend) stats[person.id].weekend++;
-        if (kind.afternoon) stats[person.id].afternoon++;
+        if (stats[person.id] && kind.weekend) stats[person.id].weekend++;
+        if (stats[person.id] && kind.afternoon) stats[person.id].afternoon++;
     })));
     const remaining = slots.filter(slot => {
         const key = signature(slot), count = existing.get(key) || 0;
@@ -6321,34 +6341,49 @@ function buildAutoSchedule({ date, people, history, sourceWeek, availability, ti
     const candidates = slot => {
         const day = addDays(date, slot.day), interval = autoShiftMinutes(day, slot.start, slot.end);
         const role = findScheduleRole(slot.position), calculated = calcHours(slot.start, slot.end);
-        if (slot.day < 0 || slot.day > 6 || !interval || !role?.active || calculated.invalid) return [];
-        return people.filter(person => {
-            if (!person.types.includes(role.group)) return false;
-            if (Math.round((total(person) + calculated.hours) * 10) > getWeeklyHoursLimit(person) * 10) return false;
-            if (autoUnavailabilityConflict(availability[person.id], day, interval)) return false;
+        if (slot.day < 0 || slot.day > 6 || !interval || calculated.invalid) {
+            return { available: [], reason: 'Invalid shift date or time.' };
+        }
+        if (!role?.active) {
+            return { available: [], reason: 'Position is not active in Schedule roles. A manager must add or restore it in the correct schedule block.' };
+        }
+        const reasons = { group: 0, hours: 0, unavailable: 0, timeoff: 0, overlap: 0 };
+        const available = people.filter(person => {
+            if (!person.types.includes(role.group)) { reasons.group++; return false; }
+            if (Math.round((total(person) + calculated.hours) * 10) > getWeeklyHoursLimit(person) * 10) { reasons.hours++; return false; }
+            if (autoUnavailabilityConflict(availability[person.id], day, interval)) { reasons.unavailable++; return false; }
             const endsNextDay = slot.end < slot.start && slot.end !== '00:00';
             if (timeoff.some(item => item.user_id === person.id &&
                 item.start_date <= ymd(addDays(day, endsNextDay ? 1 : 0)) &&
-                item.end_date >= ymd(day))) return false;
+                item.end_date >= ymd(day))) { reasons.timeoff++; return false; }
             const current = shifts[person.id].flatMap((dayShifts, index) => dayShifts.map(shift => ({
                 date: addDays(date, index), start: shift.start, end: shift.end
             }))).concat(boundary.filter(shift => shift.user_id === person.id).map(shift => ({
                 date: parseYmd(shift.shift_date), start: shift.start_time, end: shift.end_time
             })));
-            return !current.some(shift => {
+            const overlaps = current.some(shift => {
                 const other = autoShiftMinutes(shift.date, shift.start, shift.end);
                 return !other || (interval.from < other.until && other.from < interval.until);
             });
+            if (overlaps) { reasons.overlap++; return false; }
+            return true;
         });
+        const labels = {
+            group: 'not in this schedule block', hours: 'would exceed the weekly limit',
+            unavailable: 'unavailable', timeoff: 'approved time off', overlap: 'overlapping shift'
+        };
+        const details = Object.entries(reasons).filter(([, count]) => count)
+            .map(([reason, count]) => `${count} ${labels[reason]}`).join('; ');
+        return { available, reason: details ? `No eligible employee: ${details}.` : 'No employees available.' };
     };
     const unfilled = [];
     let added = 0;
     while (remaining.length) {
-        const options = remaining.map((slot, index) => ({ slot, index, available: candidates(slot) }));
+        const options = remaining.map((slot, index) => ({ slot, index, ...candidates(slot) }));
         options.sort((a, b) => a.available.length - b.available.length || a.slot.day - b.slot.day || a.slot.start.localeCompare(b.slot.start));
-        const { slot, index, available } = options[0];
+        const { slot, index, available, reason } = options[0];
         remaining.splice(index, 1);
-        if (!available.length) { unfilled.push(slot); continue; }
+        if (!available.length) { unfilled.push({ ...slot, reason }); continue; }
         const day = addDays(date, slot.day), kind = autoShiftKind(day, slot.start, slot.end);
         available.sort((a, b) => {
             const preference = person => {
@@ -6378,23 +6413,40 @@ function buildAutoSchedule({ date, people, history, sourceWeek, availability, ti
     }
     return { shifts, added, unfilled, slotCount: slots.length };
 }
-async function autoFillSchedule() {
+function renderAutoFillPreview() {
+    const panel = $('autoFillPreview'), preview = autoFillPreview;
+    if (!isManagerOrAssistant() || !preview || preview.companyId !== currentUser.companyId ||
+        preview.week !== weekKey(weekStartDate) || !preview.unfilled.length) {
+        panel.classList.add('hidden');
+        panel.replaceChildren();
+        return;
+    }
+    panel.innerHTML = `<strong>Unfilled shifts: ${esc(preview.sectionName)} (${preview.unfilled.length})</strong>
+        <p>These are a preview only. They are not assigned, saved, or published. Re-run auto-fill after making changes.</p>
+        <ul style="padding-left:20px;margin-top:8px;">${preview.unfilled.map(slot =>
+            `<li>${esc(formatDateShort(addDays(preview.date, slot.day)))}: ${esc(formatTime(slot.start))}–${esc(formatTime(slot.end))} ${esc(slot.position || '(no role)')}<br>${esc(slot.reason)}</li>`
+        ).join('')}</ul>`;
+    panel.classList.remove('hidden');
+}
+async function autoFillSchedule(groupId) {
     if (!isManagerOrAssistant() || !currentUser?.companyId) return showToast('Reconnect as a manager to auto-fill', 'warning');
-    if (!confirmHiddenScheduleAction('Auto-fill')) return;
+    if (autoFillInFlight) return showToast('Auto-fill is already running', 'warning');
+    const section = scheduleSectionFor(groupId);
+    if (!section?.people.length) return showToast('This section has no employees to schedule', 'warning');
+    if (!confirmHiddenScheduleAction('Auto-fill for this linked section', groupId)) return;
     const user = currentUser, date = new Date(weekStartDate), key = weekKey(date);
     const snapshot = JSON.stringify(employees.map(person => [person.id, Array.from({ length: 7 }, (_, day) => getEffectiveShifts(person, day))]));
     const draftSnapshot = JSON.stringify(pendingWeeks.get(key)?.shifts || null);
     const settings = JSON.stringify(scheduleRoleSettings);
-    const button = $('autoFillScheduleBtn'), output = $('autoFillResult');
+    const output = $('autoFillResult');
+    const sectionName = activeScheduleGroups().filter(group => section.groups.includes(group.id)).map(group => group.name).join(' + ');
     let applied = false;
-    button.disabled = true;
-    output.textContent = 'Loading published schedules and employee availability…';
+    autoFillInFlight = true;
+    document.querySelectorAll('[data-section-autofill]').forEach(button => { button.disabled = true; });
+    output.textContent = `Loading ${sectionName} schedule history and employee availability…`;
     try {
-        const latest = await sb.from('shifts').select('shift_date').eq('company_id', user.companyId)
-            .lt('shift_date', ymd(date)).order('shift_date', { ascending: false }).limit(1).maybeSingle();
-        if (latest.error) throw new Error(latest.error.message);
-        if (!latest.data?.shift_date) throw new Error('No earlier published schedule was found. Create and publish a schedule first.');
-        const sourceWeek = mondayOf(parseYmd(latest.data.shift_date));
+        const sourceWeek = await latestAutoScheduleWeek(user.companyId, date, section.groups);
+        if (!sourceWeek) throw new Error('No earlier published shifts were found for this section. Create and publish a schedule first.');
         const [history, availabilityRows, timeoff, preferences, profiles, boundaryRows] = await Promise.all([
             autoScheduleRows(() => sb.from('shifts').select('user_id,shift_date,start_time,end_time,position')
                 .eq('company_id', user.companyId).gte('shift_date', ymd(addDays(sourceWeek, -56)))
@@ -6411,6 +6463,7 @@ async function autoFillSchedule() {
                 .eq('company_id', user.companyId).in('shift_date', [ymd(addDays(date, -1)), ymd(addDays(date, 7))]).order('id'))
         ]);
         if (currentUser !== user || weekKey(weekStartDate) !== key || !isManagerOrAssistant() ||
+            JSON.stringify(scheduleSectionFor(groupId)) !== JSON.stringify(section) ||
             settings !== JSON.stringify(scheduleRoleSettings) ||
             draftSnapshot !== JSON.stringify(pendingWeeks.get(key)?.shifts || null) ||
             snapshot !== JSON.stringify(employees.map(person => [person.id, Array.from({ length: 7 }, (_, day) => getEffectiveShifts(person, day))]))) {
@@ -6432,7 +6485,7 @@ async function autoFillSchedule() {
             }
             return [row.user_id, { recurring, one_off: oneOff }];
         }));
-        const people = employees.map(person => {
+        const allPeople = employees.map(person => {
             const profile = profiles.find(row => row.id === person.id), preference = preferences.find(row => row.user_id === person.id);
             const types = Array.isArray(profile.types) && profile.types.length ? profile.types : (profile.type ? [profile.type] : []);
             if (JSON.stringify([...types].sort()) !== JSON.stringify([...(person.types || [])].sort()) ||
@@ -6456,6 +6509,7 @@ async function autoFillSchedule() {
                 shifts: Array.from({ length: 7 }, (_, day) => structuredClone(getEffectiveShifts(person, day)))
             };
         });
+        const people = allPeople.filter(person => section.people.includes(person.id));
         const boundary = [...boundaryRows];
         for (const boundaryDate of [addDays(date, -1), addDays(date, 7)]) {
             const draft = pendingWeeks.get(weekKey(boundaryDate));
@@ -6465,28 +6519,31 @@ async function autoFillSchedule() {
                 boundary.push({ user_id: userId, shift_date: ymd(boundaryDate), start_time: shift.start, end_time: shift.end })
             ));
         }
-        const result = buildAutoSchedule({ date, people, history, sourceWeek, availability, timeoff, boundary });
+        const result = buildAutoSchedule({ date, people, existingPeople: allPeople, history, sourceWeek, groups: section.groups, availability, timeoff, boundary });
+        autoFillPreview = { companyId: user.companyId, week: key, date, sectionName, unfilled: result.unfilled };
         if (result.added) {
             const draft = ensurePendingWeek();
             Object.assign(draft.shifts, result.shifts);
             applied = true;
             persistPendingScheduleDrafts();
             renderSchedule();
-        }
+        } else renderAutoFillPreview();
         const details = result.unfilled.map(slot =>
             `${formatDateShort(addDays(date, slot.day))}: ${formatTime(slot.start)}–${formatTime(slot.end)} ${slot.position || '(no role)'}`
         );
-        output.textContent = `Week of ${formatDateShort(date)}: added ${result.added} shift(s) using the published week of ${formatDateShort(sourceWeek)}. ` +
+        output.textContent = `${sectionName}, week of ${formatDateShort(date)}: added ${result.added} shift(s) using the published week of ${formatDateShort(sourceWeek)}. ` +
             `${result.unfilled.length} shift(s) could not be filled${details.length ? ': ' + details.join('; ') : '.'} ` +
             'Existing shifts were kept. Missing hire dates are ranked last. Review the draft, staffing and labor rules before saving or publishing.';
     } catch (error) {
         output.textContent = (applied ? 'The draft was changed, but could not be fully displayed. Review it before publishing: ' : 'Auto-fill did not run: ') +
             (error?.message || 'Unknown error');
     } finally {
-        button.disabled = false;
+        autoFillInFlight = false;
+        document.querySelectorAll('[data-section-autofill]').forEach(button => {
+            button.disabled = !scheduleSectionFor(button.dataset.sectionAutofill)?.people.length;
+        });
     }
 }
-$('autoFillScheduleBtn').addEventListener('click', autoFillSchedule);
 async function goWeek(n) {
     weekStartDate = addDays(weekStartDate, n);
     await loadWeekShifts();
@@ -7945,6 +8002,8 @@ $('approveDraftBtn').addEventListener('click', () => {
     if (confirmHiddenScheduleAction('Publishing the week')) approveAllChanges();
 });
 $('scheduleGroups').addEventListener('click', event => {
+    const fill = event.target.closest('[data-section-autofill]');
+    if (fill && !fill.disabled) return void autoFillSchedule(fill.dataset.sectionAutofill);
     const save = event.target.closest('[data-section-save]');
     if (save && !save.disabled && confirmHiddenScheduleAction('Saving this linked draft', save.dataset.sectionSave))
         return void saveSectionDraft(save.dataset.sectionSave);
