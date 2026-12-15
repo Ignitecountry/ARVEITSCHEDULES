@@ -43,6 +43,7 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .manager-tabs button { border:0; border-radius:10px; padding:9px 18px; background:transparent; color:#38584b; font-size:.85rem; font-weight:600; cursor:pointer; }
 .manager-tabs button[aria-selected="true"] { background:var(--company-primary); color:#fff; }
 .manager-tabs button:focus-visible { outline:3px solid #d4a74c; outline-offset:2px; }
+.mobile-app-nav { display:none; }
 .brand h1 { font-size:1.5rem; font-weight:600; letter-spacing:-.5px; color:#1e4a3b; }
 .brand span { font-weight:350; color:#6b7f78; font-size:.85rem; display:block; margin-top:2px; }
 .user-badge { display:flex; align-items:center; gap:10px; background:#edf4f0; padding:6px 14px; border-radius:60px; font-weight:500; border:1px solid #cad9d2; font-size:.85rem; flex-wrap:wrap; }
@@ -96,9 +97,20 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .preference-day-clear:hover { background:#e2f0e8; }
 .preference-day-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
 .preference-day-fields label { display:flex; flex-direction:column; gap:5px; min-width:0; color:#38584b; font-size:.75rem; font-weight:600; }
-.preference-day-fields input, .preference-day-fields select { width:100%; min-width:0; min-height:46px; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; background:#fff; color:#1e2b2f; font-size:.9rem; }
-.preference-day-fields input:focus-visible, .preference-day-fields select:focus-visible, .preference-day-clear:focus-visible { outline:3px solid #d4a74c; outline-offset:2px; }
+.preference-day-fields input, .preference-day-fields select, .preference-time-button { width:100%; min-width:0; min-height:46px; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; background:#fff; color:#1e2b2f; font-size:.9rem; }
+.preference-time-button { text-align:left; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
+.preference-day-fields input:focus-visible, .preference-day-fields select:focus-visible, .preference-time-button:focus-visible, .preference-day-clear:focus-visible, .preference-time-dialog :focus-visible { outline:3px solid #d4a74c; outline-offset:2px; }
 .preference-day-fields input:disabled, .preference-day-fields select:disabled, .preference-day-clear:disabled { opacity:.6; cursor:not-allowed; }
+.preference-time-button:disabled { opacity:.6; cursor:not-allowed; }
+.preference-time-dialog { margin:auto; width:min(400px,calc(100% - 32px)); padding:20px; border:1px solid #c9ded2; border-radius:18px; color:#1e2b2f; box-shadow:0 12px 30px rgba(0,40,20,.25); }
+.preference-time-dialog::backdrop { background:rgba(0,25,15,.55); }
+.preference-time-dialog h3 { color:#1e4a3b; font-size:1rem; }
+.preference-time-dialog p { margin:6px 0 12px; color:#4b6b5e; font-size:.75rem; }
+.preference-time-wheels { display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+.preference-time-wheels label { display:flex; flex-direction:column; gap:5px; font-size:.75rem; font-weight:600; color:#38584b; }
+.preference-time-wheels select { width:100%; min-width:0; height:150px; padding:4px; border:1px solid #a9c8b7; border-radius:10px; background:#f7fbf8; color:#1e2b2f; font-size:1rem; }
+.preference-time-wheels option { padding:7px; }
+.preference-time-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
 .ping-btn { background:transparent; border:1px solid #c9b27c; padding:5px 12px; border-radius:30px; font-size:.75rem; font-weight:500; cursor:pointer; color:#5e4e2e; transition:.15s; display:inline-flex; align-items:center; gap:5px; }
 .ping-btn:hover { background:#e7dfc6; }
 .today-card { background:linear-gradient(135deg,#1e4a3b 0%,#2a6b55 100%); color:white; border-radius:20px; padding:18px 20px; margin-bottom:18px; box-shadow:0 10px 25px -5px rgba(30,74,59,.4); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; }
@@ -897,6 +909,12 @@ td.shift-cell.to-pending { background:#fff7cf; }
 @media (max-width:600px) {
     body { padding:2px; }
     .app-container { padding:14px; border-radius:18px; }
+    .installed-app .app-container { padding-bottom:calc(90px + env(safe-area-inset-bottom, 0px)); }
+    .installed-app .mobile-app-nav { display:flex; position:fixed; z-index:100; left:0; right:0; bottom:0; padding:5px 2px calc(5px + env(safe-area-inset-bottom, 0px)); background:#f7fbf8; border-top:1px solid #bdd2c7; box-shadow:0 -4px 14px rgba(0,40,20,.14); }
+    .mobile-app-nav button { flex:1 1 0; min-width:0; min-height:52px; border:0; border-radius:9px; background:transparent; color:#1e4a3b; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:3px; padding:4px 1px; font-size:.55rem; font-weight:600; line-height:1.1; cursor:pointer; }
+    .mobile-app-nav button i { font-size:.85rem; }
+    .mobile-app-nav button:focus-visible { outline:3px solid #d4a74c; outline-offset:-3px; }
+    .mobile-app-nav button[hidden] { display:none; }
     .daily-server-popup { width:calc(100vw - 16px); max-width:none; padding:14px; border-radius:16px; }
     .daily-server-field select { font-size:.68rem; }
     .brand h1 { font-size:1.3rem; }
@@ -1063,6 +1081,14 @@ td.shift-cell.to-pending { background:#fff7cf; }
 </div>
 
 <div class="app-container" id="appContainer" style="display:none;">
+    <nav class="mobile-app-nav" id="mobileAppNav" aria-label="Mobile shortcuts">
+        <button type="button" data-mobile-destination="schedule"><i class="fas fa-calendar-week" aria-hidden="true"></i>Schedule</button>
+        <button type="button" data-mobile-destination="requests" hidden><i class="fas fa-clipboard-check" aria-hidden="true"></i>Requests</button>
+        <button type="button" data-mobile-destination="employees" aria-label="Employees and users" hidden><i class="fas fa-users" aria-hidden="true"></i>Staff</button>
+        <button type="button" data-mobile-destination="management" hidden><i class="fas fa-sliders-h" aria-hidden="true"></i>Manage</button>
+        <button type="button" data-mobile-destination="preferences" hidden><i class="fas fa-clock" aria-hidden="true"></i>My prefs</button>
+        <button type="button" data-mobile-destination="timeoff" hidden><i class="fas fa-calendar-minus" aria-hidden="true"></i>Time off</button>
+    </nav>
     <div class="top-bar">
         <div class="brand">
             <img id="companyBrandLogo" alt="" style="display:none;width:34px;height:34px;object-fit:contain;border-radius:8px;margin-right:8px;">
@@ -1149,6 +1175,19 @@ td.shift-cell.to-pending { background:#fff7cf; }
         </form>
         <p id="desiredHoursStatus" role="status" style="font-size:.8rem;margin-top:8px;"></p>
     </details>
+    <dialog id="preferenceTimeDialog" class="preference-time-dialog" aria-labelledby="preferenceTimeTitle">
+        <h3 id="preferenceTimeTitle">Choose a time</h3>
+        <p>Scroll to choose an hour, minute and AM or PM.</p>
+        <div class="preference-time-wheels">
+            <label>Hour <select id="preferenceTimeHour" size="5"></select></label>
+            <label>Minute <select id="preferenceTimeMinute" size="5"></select></label>
+            <label>AM / PM <select id="preferenceTimePeriod" size="5"><option value="AM">AM</option><option value="PM">PM</option></select></label>
+        </div>
+        <div class="preference-time-actions">
+            <button type="button" class="btn-small btn-outline" id="cancelPreferenceTime">Cancel</button>
+            <button type="button" class="btn-small" id="setPreferenceTime">Set time</button>
+        </div>
+    </dialog>
 
     <!-- ===== TIME-OFF / UNAVAILABILITY BAR (all roles) ===== -->
     <div class="employee-timeoff-bar hidden" id="employeeTimeoffBar">
@@ -1400,7 +1439,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
             </button>
         </div>
         </div>
-      <div class="panel-card" style="grid-column:1 / -1;">
+      <div class="panel-card" id="employeeManagementCard" style="grid-column:1 / -1;">
     <div class="panel-header">
         <h3><i class="fas fa-users-cog"></i> Employee roles &amp; contact</h3>
         <button class="btn-small btn-outline" id="viewDeletedUsersBtn"><i class="fas fa-user-slash"></i> Deleted users</button>
@@ -2431,19 +2470,61 @@ $('preferredTimesInputs').innerHTML = [1,2,3,4,5,6,0].map(day => `
             <button type="button" class="preference-day-clear" data-clear-preferred-times="${day}" aria-label="Clear ${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][day]} times">Clear times</button>
         </div>
         <div class="preference-day-fields">
-            <label>Start time <input type="time" data-preferred-start="${day}"></label>
-            <label>End time <input type="time" data-preferred-end="${day}"></label>
-            <label>Position <select data-preferred-position="${day}"><option value="">No preference</option></select></label>
+            <div><label id="preference-start-label-${day}">Start time</label>
+                <input type="hidden" data-preferred-start="${day}">
+                <button type="button" class="preference-time-button" data-pick-preference-time="${day}" data-kind="start" aria-labelledby="preference-start-label-${day} preference-start-value-${day}"><span id="preference-start-value-${day}" data-preference-time-value>Choose time</span><span aria-hidden="true">▾</span></button>
+            </div>
+            <div><label id="preference-end-label-${day}">End time</label>
+                <input type="hidden" data-preferred-end="${day}">
+                <button type="button" class="preference-time-button" data-pick-preference-time="${day}" data-kind="end" aria-labelledby="preference-end-label-${day} preference-end-value-${day}"><span id="preference-end-value-${day}" data-preference-time-value>Choose time</span><span aria-hidden="true">▾</span></button>
+            </div>
+            <div data-preferred-position-field="${day}"><label>Position <select data-preferred-position="${day}"><option value="">No preference</option></select></label></div>
+            <div data-preferred-single-position="${day}" style="font-size:.75rem;color:#38584b;" hidden></div>
         </div>
     </div>`).join('');
+$('preferenceTimeHour').innerHTML = Array.from({length:12}, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+$('preferenceTimeMinute').innerHTML = Array.from({length:60}, (_, i) => `<option value="${String(i).padStart(2, '0')}">${String(i).padStart(2, '0')}</option>`).join('');
+let preferenceTimeTarget = null;
+function updatePreferenceTimeButton(form, day, kind) {
+    const value = form.querySelector(`[data-preferred-${kind}="${day}"]`).value;
+    form.querySelector(`[data-pick-preference-time="${day}"][data-kind="${kind}"] [data-preference-time-value]`).textContent =
+        value ? formatTime(value) : 'Choose time';
+}
 $('desiredHoursForm').addEventListener('click', event => {
+    const picker = event.target.closest('[data-pick-preference-time]');
+    if (picker && !picker.disabled) {
+        const day = picker.dataset.pickPreferenceTime, kind = picker.dataset.kind;
+        const input = event.currentTarget.querySelector(`[data-preferred-${kind}="${day}"]`);
+        const [hour, minute] = (input.value || (kind === 'start' ? '09:00' : '17:00')).split(':').map(Number);
+        $('preferenceTimeHour').value = String(hour % 12 || 12);
+        $('preferenceTimeMinute').value = String(minute).padStart(2, '0');
+        $('preferenceTimePeriod').value = hour < 12 ? 'AM' : 'PM';
+        $('preferenceTimeTitle').textContent = `${WEEKDAY_NAMES[Number(day)]} ${kind === 'start' ? 'start' : 'end'} time`;
+        preferenceTimeTarget = { input, form: event.currentTarget, day, kind };
+        $('preferenceTimeDialog').showModal();
+        for (const id of ['preferenceTimeHour', 'preferenceTimeMinute', 'preferenceTimePeriod']) {
+            $(id).selectedOptions[0].scrollIntoView({ block: 'nearest' });
+        }
+        return;
+    }
     const button = event.target.closest('[data-clear-preferred-times]');
     if (!button || button.disabled) return;
     const day = button.dataset.clearPreferredTimes;
     const form = event.currentTarget;
     form.querySelector(`[data-preferred-start="${day}"]`).value = '';
     form.querySelector(`[data-preferred-end="${day}"]`).value = '';
+    updatePreferenceTimeButton(form, day, 'start');
+    updatePreferenceTimeButton(form, day, 'end');
 });
+$('cancelPreferenceTime').onclick = () => $('preferenceTimeDialog').close();
+$('preferenceTimeDialog').addEventListener('close', () => { preferenceTimeTarget = null; });
+$('setPreferenceTime').onclick = () => {
+    if (!preferenceTimeTarget) return;
+    const hour = Number($('preferenceTimeHour').value) % 12 + ($('preferenceTimePeriod').value === 'PM' ? 12 : 0);
+    preferenceTimeTarget.input.value = `${String(hour).padStart(2, '0')}:${$('preferenceTimeMinute').value}`;
+    updatePreferenceTimeButton(preferenceTimeTarget.form, preferenceTimeTarget.day, preferenceTimeTarget.kind);
+    $('preferenceTimeDialog').close();
+};
 let preferencesRequest = 0;
 $('desiredHoursPanel').addEventListener('toggle', async () => {
     const request = ++preferencesRequest;
@@ -2475,6 +2556,16 @@ $('desiredHoursPanel').addEventListener('toggle', async () => {
             position.innerHTML = preferenceGroupOptions(groups, item);
             position.dataset.explicitGroup = preferenceGroupSelection(item) ? 'true' : 'false';
         });
+        for (const day of [1,2,3,4,5,6,0]) {
+            updatePreferenceTimeButton(form, day, 'start');
+            updatePreferenceTimeButton(form, day, 'end');
+            const position = form.querySelector(`[data-preferred-position="${day}"]`);
+            const single = groups.length === 1 && (!position.value || position.value === groups[0].id);
+            form.querySelector(`[data-preferred-position-field="${day}"]`).hidden = single;
+            const label = form.querySelector(`[data-preferred-single-position="${day}"]`);
+            label.hidden = !single;
+            label.textContent = single ? `Position: ${groups[0].name}` : '';
+        }
         $('desiredHoursStatus').textContent = data.pending
             ? 'Pending manager review. Previous preferences are suspended until a decision is made.' : '';
         form.querySelectorAll('input,select,button').forEach(element => { element.disabled = false; });
@@ -4224,6 +4315,42 @@ function refreshShiftEditorConflict() {
 }
 
 /* ---------------- ROLE UI ---------------- */
+function updateMobileAppNav() {
+    const manager = isManagerOrAssistant(), online = !!currentUser && !offlineScheduleMode;
+    const available = {
+        schedule: !!currentUser,
+        requests: manager && (isFeatureEnabled('time_off_requests') || isManager()),
+        employees: manager,
+        management: manager,
+        preferences: online,
+        timeoff: online && isFeatureEnabled('time_off_requests')
+    };
+    $('mobileAppNav').querySelectorAll('[data-mobile-destination]').forEach(button => {
+        button.hidden = !available[button.dataset.mobileDestination];
+    });
+}
+function navigateMobileApp(destination) {
+    if (!currentUser) return;
+    if (destination === 'schedule') {
+        setManagerTab('schedule');
+        document.querySelector('.schedule-section').scrollIntoView({ block: 'start' });
+    } else if (destination === 'requests' && isManagerOrAssistant() &&
+        (isFeatureEnabled('time_off_requests') || isManager())) {
+        setManagerTab('schedule');
+        $('managerTimeoffPanel').scrollIntoView({ block: 'start' });
+    } else if ((destination === 'employees' || destination === 'management') && isManagerOrAssistant()) {
+        setManagerTab('management');
+        loadPendingInvites();
+        $(destination === 'employees' ? 'employeeManagementCard' : 'managerPanelGrid').scrollIntoView({ block: 'start' });
+    } else if (destination === 'preferences' && !offlineScheduleMode) {
+        setManagerTab('schedule');
+        $('desiredHoursPanel').open = true;
+        $('desiredHoursPanel').scrollIntoView({ block: 'start' });
+    } else if (destination === 'timeoff' && !offlineScheduleMode && isFeatureEnabled('time_off_requests')) {
+        setManagerTab('schedule');
+        $('requestTimeOffBtn').click();
+    }
+}
 function setManagerTab(tab) {
     const canManage = isManagerOrAssistant();
     activeManagerTab = canManage && tab === 'management' ? 'management' : 'schedule';
@@ -4260,6 +4387,7 @@ function applyRoleUI() {
     updateTodayCard();
     $('employeeTimeoffBar').classList.remove('hidden');
     const timeoffEnabled = isFeatureEnabled('time_off_requests');
+    updateMobileAppNav();
     $('employeeTimeoffBar').classList.toggle('hidden', !timeoffEnabled);
     if ($('requestTimeOffBtn'))        $('requestTimeOffBtn').style.display = timeoffEnabled ? 'inline-flex' : 'none';
     if ($('requestUnavailabilityBtn')) $('requestUnavailabilityBtn').style.display = timeoffEnabled ? 'inline-flex' : 'none';
@@ -7280,10 +7408,13 @@ async function editManagerSchedulePreferences(userId, request = null) {
         <label>Desired hours per week <input type="number" min="0" max="168" step="0.5" name="hours" value="${esc(values.desiredHours ?? '')}"></label>
         ${[1,2,3,4,5,6,0].map(day => {
             const item = (values.preferredTimes || []).find(entry => Number(entry.weekday) === day) || {};
+            const selected = preferenceGroupSelection(item);
+            const single = groups.length === 1 && (!selected || selected.value === groups[0].id);
             return `<div data-manager-day="${day}"><strong>${WEEKDAY_NAMES[day]}</strong>
                 <label>From <input type="time" data-start value="${esc(item.start || '')}"></label>
                 <label>To <input type="time" data-end value="${esc(item.end || '')}"></label>
-                <label>Position <select data-position data-explicit-group="${!!preferenceGroupSelection(item)}">${preferenceGroupOptions(groups, item)}</select></label></div>`;
+                ${single ? `<span>Position: ${esc(groups[0].name)}</span>` : ''}
+                <span ${single ? 'hidden' : ''}><label>Position <select data-position data-explicit-group="${!!selected}">${preferenceGroupOptions(groups, item)}</select></label></span></div>`;
         }).join('')}
         <button type="submit" class="btn-small">Approve and save</button>
         <button type="button" class="btn-small btn-outline" data-cancel-preferences>Cancel</button>
@@ -8400,6 +8531,17 @@ async function initApp() {
 }
 
 /* ---------------- WIRING ---------------- */
+const installedAppMode = window.matchMedia('(display-mode: standalone)');
+function updateInstalledAppMode() {
+    document.documentElement.classList.toggle('installed-app', navigator.standalone === true || installedAppMode.matches);
+}
+updateInstalledAppMode();
+if (installedAppMode.addEventListener) installedAppMode.addEventListener('change', updateInstalledAppMode);
+else installedAppMode.addListener(updateInstalledAppMode);
+$('mobileAppNav').addEventListener('click', event => {
+    const button = event.target.closest('[data-mobile-destination]');
+    if (button && !button.hidden) navigateMobileApp(button.dataset.mobileDestination);
+});
 $('scheduleGroups').addEventListener('keydown', handleScheduleGridKeydown);
 $('scheduleViewSelect').addEventListener('change', applyScheduleView);
 $('chooseScheduleGroupsBtn').addEventListener('click', openScheduleGroups);
