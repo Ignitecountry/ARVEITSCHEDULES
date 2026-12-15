@@ -94,12 +94,18 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .announcement-form input, .announcement-form textarea { width:100%; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; font-size:.9rem; margin-bottom:12px; background:white; color:#1e2b2f; }
 .announcement-form textarea { resize:vertical; }
 .announcement-form input:focus, .announcement-form textarea:focus { outline:2px solid #a8c9b9; border-color:transparent; }
-.preference-days { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:10px; width:100%; }
-.preference-day { min-width:0; padding:14px; background:#f7fbf8; border:1px solid #c9ded2; border-radius:14px; }
-.preference-day-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; color:#1e4a3b; }
+.preference-form { max-width:900px; }
+.preference-hours { display:flex; flex-direction:column; gap:5px; width:150px; max-width:100%; color:#38584b; font-size:.8rem; font-weight:600; }
+.preference-hours input { width:100%; min-height:46px; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; background:#fff; color:#1e2b2f; font-size:.9rem; }
+.preference-hours input:focus-visible { outline:3px solid #d4a74c; outline-offset:2px; }
+.preference-form > .schedule-request-section { margin-top:12px; }
+.preference-days { display:grid; gap:6px; }
+.preference-day { min-width:0; padding:10px; background:#fff; border:1px solid #e2ece6; border-radius:8px; }
+.preference-day-heading { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; color:#1e4a3b; }
 .preference-day-clear { border:0; background:transparent; color:#285f4a; padding:6px 8px; border-radius:8px; font-size:.72rem; font-weight:600; cursor:pointer; }
 .preference-day-clear:hover { background:#e2f0e8; }
-.preference-day-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; }
+.preference-day-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:end; gap:8px; }
+.preference-day-fields > [data-preferred-position-field], .preference-day-fields > [data-preferred-single-position] { grid-column:1 / -1; }
 .preference-day-fields label { display:flex; flex-direction:column; gap:5px; min-width:0; color:#38584b; font-size:.75rem; font-weight:600; }
 .preference-day-fields input, .preference-day-fields select, .preference-time-button { width:100%; min-width:0; min-height:46px; padding:8px 12px; border:1px solid #d0dfd7; border-radius:12px; background:#fff; color:#1e2b2f; font-size:.9rem; }
 .preference-time-button { text-align:left; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }
@@ -115,6 +121,12 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .preference-time-wheels select { width:100%; min-width:0; height:150px; padding:4px; border:1px solid #a9c8b7; border-radius:10px; background:#f7fbf8; color:#1e2b2f; font-size:1rem; }
 .preference-time-wheels option { padding:7px; }
 .preference-time-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:16px; }
+@media (min-width:769px) {
+    .preference-day { display:grid; grid-template-columns:150px minmax(0,1fr); align-items:center; gap:12px; }
+    .preference-day-heading { margin-bottom:0; }
+    .preference-day-fields { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .preference-day-fields > [data-preferred-position-field], .preference-day-fields > [data-preferred-single-position] { grid-column:auto; }
+}
 .ping-btn { background:transparent; border:1px solid #c9b27c; padding:5px 12px; border-radius:30px; font-size:.75rem; font-weight:500; cursor:pointer; color:#5e4e2e; transition:.15s; display:inline-flex; align-items:center; gap:5px; }
 .ping-btn:hover { background:#e7dfc6; }
 .today-card { background:linear-gradient(135deg,#1e4a3b 0%,#2a6b55 100%); color:white; border-radius:20px; padding:18px 20px; margin-bottom:18px; box-shadow:0 10px 25px -5px rgba(30,74,59,.4); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px; }
@@ -1033,6 +1045,7 @@ td.shift-cell.to-pending { background:#fff7cf; }
 @media (max-width:380px) {
     .brand h1 { font-size:1.15rem; }
     .shifts-table { min-width:560px; }
+    .preference-day-fields { grid-template-columns:minmax(0,1fr); }
 }
 @media print {
     @page { size:landscape; margin:0.35in; }
@@ -1208,12 +1221,15 @@ td.shift-cell.to-pending { background:#fff7cf; }
     <details class="panel-card" id="desiredHoursPanel" data-mobile-screen="preferences" style="margin-bottom:16px;">
         <summary>My scheduling preferences</summary>
         <p style="font-size:.8rem;margin:8px 0;">These are preferences, not guarantees: you may still be scheduled outside them. Submit changes for manager review; previous preferences are suspended while a request is pending. Choose an assigned schedule table, times, or both for each day. If you have only one table, it is selected automatically. A shift matches preferred times when it fits entirely between them. For overnight times, enter an end time earlier than the start.</p>
-        <form id="desiredHoursForm" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap;">
-            <label for="desiredHoursInput">Hours per week
-                <input id="desiredHoursInput" type="number" min="0" max="168" step="0.5" style="display:block;width:120px;">
+        <form id="desiredHoursForm" class="schedule-request preference-form">
+            <label for="desiredHoursInput" class="preference-hours">Hours per week
+                <input id="desiredHoursInput" type="number" min="0" max="168" step="0.5">
             </label>
-            <div id="preferredTimesInputs" class="preference-days"></div>
-            <button type="submit" class="btn-small">Submit for review</button>
+            <div class="schedule-request-section">
+                <div class="schedule-request-label">Preferred days and times</div>
+                <div id="preferredTimesInputs" class="preference-days"></div>
+            </div>
+            <div class="schedule-request-actions"><button type="submit" class="btn-small">Submit for review</button></div>
         </form>
         <p id="desiredHoursStatus" role="status" style="font-size:.8rem;margin-top:8px;"></p>
     </details>
