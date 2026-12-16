@@ -1419,8 +1419,11 @@ td.shift-cell.to-pending { background:#fff7cf; }
                 <div id="timeoffApprovedList"></div>
             </div>
             <div id="approvedSchedulingSection" style="margin-top:16px;">
+                <h3>Current approved unavailability</h3>
+                <p style="font-size:.8rem;margin:6px 0;">Remove individual dates here. Unavailability with a pending request is suspended and shown under Scheduling requests.</p>
+                <div id="currentUnavailabilityList" style="margin-top:10px;"></div>
                 <h3>Approved scheduling requests</h3>
-                <p style="font-size:.8rem;margin:6px 0;">Scheduling approval history starts when this feature is enabled. Earlier approvals were not saved as history.</p>
+                <p style="font-size:.8rem;margin:6px 0;">This is approval history, not current settings. Earlier approvals were not saved as history.</p>
                 <button class="btn-small btn-outline" id="refreshApprovedScheduling" type="button">Refresh approved requests</button>
                 <div id="scheduleApprovedList" style="margin-top:10px;"></div>
             </div>
@@ -2270,6 +2273,7 @@ let timeoffLoadSequence = 0, scheduleChangeLoadSequence = 0, managerPreferencesL
 let mobileRequestState = null;
 let activeRequestTab = 'pending';
 let allUnavailability = {};      // { userId: { recurring:[], one_off:[], notes } }
+let displayedApprovedUnavailability = {};
 
 let myTimeoffByDate  = {};       // "YYYY-MM-DD" -> 'pending'|'approved'|'denied'
 let allTimeoffByDate = {};       // "YYYY-MM-DD" -> [ {user_id,user_name,status,reason} ]
@@ -2996,6 +3000,8 @@ async function handleAuthChange(event, session) {
         myUnavailability = null;
         myUnavailabilityPending = false;
         allUnavailability = {};
+        displayedApprovedUnavailability = {};
+        $('currentUnavailabilityList').replaceChildren();
         $('scheduleRequestsList').replaceChildren();
         $('scheduleApprovedList').replaceChildren();
         activeRequestTab = 'pending';
@@ -7759,7 +7765,7 @@ window.decideTimeoff = async function (id, status) {
 };
 
 /* ---------------- EMPLOYEE ROLES ---------------- */
-function renderSchedulingRequestDetails(request) {
+function renderSchedulingRequestDetails(request, approved = false) {
     const p = request.payload;
     const section = (label, content) => `<div class="schedule-request-section"><div class="schedule-request-label">${label}</div>${content}</div>`;
     const rows = items => `<ul class="schedule-request-list">${items.join('')}</ul>`;
@@ -7769,8 +7775,11 @@ function renderSchedulingRequestDetails(request) {
         const recurring = p.recurring || [], oneOff = p.one_off || [];
         return (recurring.length ? section('Repeats every week', rows(recurring.map(item =>
             row(WEEKDAY_NAMES[item.weekday], timeRange(item))))) : '') +
-            (oneOff.length ? section('Specific dates', rows(oneOff.map(item =>
-                row(formatDateShort(parseYmd(item.date)), timeRange(item))))) : '') +
+            (oneOff.length ? section('Specific dates', rows(oneOff.map((item, index) => {
+                const label = formatDateShort(parseYmd(item.date)), detail = timeRange(item);
+                return `<li class="schedule-request-row"><strong>${esc(label)}</strong><span>${esc(detail)}</span>${approved ? '' :
+                    `<button type="button" class="btn-small btn-outline" data-remove-request-date="${esc(request.id)}" data-date-index="${index}" aria-label="Remove ${esc(label)} ${esc(detail)} from request">Remove</button>`}</li>`;
+            }))) : '') +
             (!recurring.length && !oneOff.length ? section('Unavailable hours', '<div class="schedule-request-value">No unavailable hours</div>') : '') +
             (p.notes ? section('Notes', `<div class="schedule-request-value schedule-request-notes">${esc(p.notes)}</div>`) : '');
     }
@@ -7787,7 +7796,7 @@ function renderSchedulingRequestCard(request, person, approved = false) {
             <strong class="schedule-request-name">${esc(person?.name || 'Unknown employee')}</strong>
             <span class="schedule-request-type">${request.request_type === 'preferences' ? 'Scheduling preferences' : 'Unavailability'}</span>
         </div>
-        ${renderSchedulingRequestDetails(request)}
+        ${renderSchedulingRequestDetails(request, approved)}
         ${approved ? `<div class="schedule-request-approved">Approved ${esc(new Date(request.approved_at).toLocaleString())}</div>` :
             `<div class="schedule-request-actions">
                 ${request.request_type === 'preferences'
@@ -7801,6 +7810,14 @@ async function loadApprovedSchedulingRequests() {
     if (!isManager()) return;
     const user = currentUser, list = $('scheduleApprovedList');
     list.textContent = 'Loading approved scheduling requests…';
+    displayedApprovedUnavailability = {};
+    $('currentUnavailabilityList').textContent = 'Loading current unavailability…';
+    if (!await loadAllUnavailability()) {
+        if (currentUser === user) $('currentUnavailabilityList').textContent = 'Could not load current unavailability. Try refreshing.';
+    } else if (currentUser === user) {
+        renderCurrentUnavailability();
+    }
+    if (currentUser !== user) return;
     try {
         const rows = await autoScheduleRows(() => sb.from('schedule_approval_history')
             .select('id,user_id,request_type,payload,approved_at').eq('company_id', user.companyId)
@@ -7813,6 +7830,44 @@ async function loadApprovedSchedulingRequests() {
     } catch (error) {
         if (currentUser === user) list.textContent = 'Could not load approved scheduling requests: ' + error.message;
     }
+}
+function renderCurrentUnavailability() {
+    const list = $('currentUnavailabilityList');
+    displayedApprovedUnavailability = structuredClone(allUnavailability);
+    const people = employees.filter(person => displayedApprovedUnavailability[person.id]?.one_off.length);
+    list.innerHTML = people.length ? people.map(person => `<article class="schedule-request">
+        <strong class="schedule-request-name">${esc(person.name)}</strong>
+        <ul class="schedule-request-list">${displayedApprovedUnavailability[person.id].one_off.map((item, index) => {
+            const label = formatDateShort(parseYmd(item.date)), detail = `${formatTime(item.start)} – ${formatTime(item.end)}`;
+            return `<li class="schedule-request-row"><strong>${esc(label)}</strong><span>${esc(detail)}</span>
+                <button type="button" class="btn-small btn-outline" data-remove-approved-date="${esc(person.id)}" data-date-index="${index}" aria-label="Remove ${esc(label)} ${esc(detail)} for ${esc(person.name)}">Remove</button></li>`;
+        }).join('')}</ul></article>`).join('') : '<p>No current approved one-off dates.</p>';
+}
+async function removeUnavailabilityDate(userId, request, index) {
+    if (!isManager()) return;
+    const user = currentUser;
+    const dates = request ? request.payload.one_off : displayedApprovedUnavailability[userId]?.one_off;
+    if (!Array.isArray(dates) || !Number.isInteger(index) || index < 0 || index >= dates.length) {
+        showToast('Unavailability changed. Refresh and try again.', 'warning');
+        return;
+    }
+    const { error } = await sb.rpc('manager_remove_unavailability_date', {
+        p_user_id: userId, p_request_id: request?.id || null, p_index: index, p_expected_dates: dates
+    });
+    if (currentUser !== user) return;
+    if (error) {
+        showToast('Could not remove date: ' + error.message, 'denied');
+        return;
+    }
+    if (request) await loadScheduleChangeRequests();
+    else if (await loadAllUnavailability()) {
+        renderCurrentUnavailability();
+        renderEmployeeRolesPanel();
+    } else {
+        displayedApprovedUnavailability = {};
+        $('currentUnavailabilityList').textContent = 'Date removed, but current unavailability could not be refreshed.';
+    }
+    if (currentUser === user) showToast(request ? 'Date removed from pending request.' : 'Approved date removed.', 'success');
 }
 async function loadScheduleChangeRequests() {
     if (!isManager()) return false;
@@ -9049,12 +9104,22 @@ $('editSchedulePreferences').addEventListener('click', () => {
 $('scheduleRequestsList').addEventListener('click', async event => {
     const button = event.target.closest('button');
     if (!button || !isManager()) return;
-    const id = button.dataset.editRequest || button.dataset.approveRequest || button.dataset.rejectRequest;
+    const id = button.dataset.editRequest || button.dataset.approveRequest || button.dataset.rejectRequest || button.dataset.removeRequestDate;
     const request = scheduleChangeRequests.find(item => item.id === id);
     if (!request) return;
     if (button.dataset.editRequest) return editManagerSchedulePreferences(request.user_id, request);
     button.disabled = true;
-    try { await decideScheduleRequest(request, !!button.dataset.approveRequest); }
+    try {
+        if (button.dataset.removeRequestDate) await removeUnavailabilityDate(request.user_id, request, Number(button.dataset.dateIndex));
+        else await decideScheduleRequest(request, !!button.dataset.approveRequest);
+    }
+    finally { button.disabled = false; }
+});
+$('currentUnavailabilityList').addEventListener('click', async event => {
+    const button = event.target.closest('[data-remove-approved-date]');
+    if (!button || !isManager()) return;
+    button.disabled = true;
+    try { await removeUnavailabilityDate(button.dataset.removeApprovedDate, null, Number(button.dataset.dateIndex)); }
     finally { button.disabled = false; }
 });
 $('refreshPendingInvitesBtn').addEventListener('click', loadPendingInvites);
