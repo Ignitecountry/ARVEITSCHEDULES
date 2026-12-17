@@ -267,6 +267,9 @@ body { background:#093116; color:#1e2b2f; padding:16px; min-height:100vh; displa
 .shift-block:focus-visible { outline:2px solid #1e4a3b; outline-offset:2px; }
 .shift-block.pending { background:#fdf6e3; border-color:#e0c88a; border-style:dashed; }
 .shift-block.pending::after { content:'P'; position:absolute; top:2px; right:4px; font-size:.5rem; color:#b3862d; font-weight:700; }
+.shift-block.other-schedule, .shift-block.other-schedule:hover { opacity:.72; cursor:default; background:#f4f7f5; border-color:#dbe5df; }
+.shift-block.other-schedule.pending, .shift-block.other-schedule.pending:hover { background:#fdf9ef; border-style:dashed; border-color:#e0c88a; }
+.shift-block .other-schedule-label { font-size:.65rem; font-weight:600; color:#4b6b5e; }
 .shift-block.auto-filled::after { display:none; }
 .auto-fill-shift-actions { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
 .auto-fill-shift-actions button, .auto-fill-kept { display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; padding:0; border:1px solid #c9ded2; border-radius:8px; background:#fff; font-size:1.1rem; line-height:1; }
@@ -5345,6 +5348,7 @@ function getWeeklyHoursLimit(emp) {
 function renderGroupTable(tbody, group, groupKey) {
     tbody.innerHTML = '';
     const isMgr = canEditSchedule(), key = weekKey(weekStartDate), hasPending = pendingWeeks.has(key);
+    const groupNames = new Map(activeScheduleGroups().map(item => [item.id, item.name]));
     group.forEach((emp, empRowIndex) => {
         const tr = document.createElement('tr');
         const total = getScheduledWeekHours(emp);
@@ -5371,9 +5375,11 @@ td0.innerHTML = `<div class="employee-cell">
             const allShifts = getEffectiveShifts(emp, d);
             const origShifts = emp.shifts[d] || [];
             const visible = allShifts.map((s, idx) => ({ s, idx })).filter(x => groupForPosition(x.s.position) === groupKey);
+            const otherShifts = allShifts.map((s, idx) => ({ s, idx, group: groupForPosition(s.position) }))
+                .filter(x => x.group !== groupKey && (emp.types || []).includes(x.group) && groupNames.has(x.group));
             const cellDate = getDayDateFromWeek(d);
             const dateLabel = cellDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-            td.setAttribute('aria-label', `${emp.name}, ${dateLabel}. ${visible.length ? `${visible.length} scheduled shift${visible.length === 1 ? '' : 's'}` : 'No shift scheduled'}`);
+            td.setAttribute('aria-label', `${emp.name}, ${dateLabel}. ${visible.length ? `${visible.length} shift${visible.length === 1 ? '' : 's'} in this schedule` : 'No shift in this schedule'}${otherShifts.length ? `, ${otherShifts.length} shift${otherShifts.length === 1 ? '' : 's'} in other schedules` : ''}`);
             td.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown ArrowLeft ArrowRight Enter Delete 1 2 3 4 5 6 7');
             const stack = document.createElement('div');
             stack.className = 'shift-stack';
@@ -5442,7 +5448,17 @@ td0.innerHTML = `<div class="employee-cell">
                     if (isMgr) attachDragHandlers(block);
                     stack.appendChild(block);
                 });
-            } else {
+            }
+            otherShifts.forEach(({ s: shift, idx, group: otherGroup }) => {
+                const block = document.createElement('div');
+                const isPending = hasPending && !shiftsEqual(shift, origShifts[idx]);
+                const groupName = groupNames.get(otherGroup);
+                block.className = 'shift-block other-schedule' + (isPending ? ' pending' : '');
+                block.setAttribute('aria-label', `${emp.name}, ${dateLabel}, ${formatTime(shift.start)} to ${formatTime(shift.end)}, ${shift.position}, other schedule: ${groupName}${isPending ? ', pending' : ''}`);
+                block.innerHTML = `<span class="time">${formatTime(shift.start)} – ${formatTime(shift.end)}</span><span class="position">${esc(shift.position)}</span><span class="hours">${shift.hours} hrs</span><span class="other-schedule-label">${esc(groupName)} schedule</span>`;
+                stack.appendChild(block);
+            });
+            if (!visible.length && (isMgr || !otherShifts.length)) {
                 const block = document.createElement('div');
                 block.className = 'shift-block empty';
                 block.innerText = '—';
@@ -5514,8 +5530,8 @@ function handleScheduleGridKeydown(event) {
 
     if (event.key === 'Enter') {
         event.preventDefault();
-        const shiftBlock = event.target.closest('.shift-block:not(.empty)');
-        const firstShift = cell.querySelector('.shift-block:not(.empty)');
+        const shiftBlock = event.target.closest('.shift-block:not(.empty):not(.other-schedule)');
+        const firstShift = cell.querySelector('.shift-block:not(.empty):not(.other-schedule)');
         const shiftIdx = shiftBlock ? Number(shiftBlock.dataset.shiftIdx)
             : firstShift ? Number(firstShift.dataset.shiftIdx) : null;
         openShiftEditor(cell.dataset.empId, dayIdx, shiftIdx, cell.dataset.groupKey);
@@ -5528,8 +5544,8 @@ function handleScheduleGridKeydown(event) {
         showToast(offlineScheduleMode ? 'Schedule is read-only while offline' : 'Only managers can remove shifts');
         return;
     }
-    const shiftBlock = event.target.closest('.shift-block:not(.empty)');
-    const shiftBlocks = Array.from(cell.querySelectorAll('.shift-block:not(.empty)'));
+    const shiftBlock = event.target.closest('.shift-block:not(.empty):not(.other-schedule)');
+    const shiftBlocks = Array.from(cell.querySelectorAll('.shift-block:not(.empty):not(.other-schedule)'));
     let shiftIdx;
     if (shiftBlock) {
         shiftIdx = Number(shiftBlock.dataset.shiftIdx);
